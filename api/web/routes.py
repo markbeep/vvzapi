@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -34,7 +35,7 @@ from api.catalog.models import (
     UnitLecturerLink,
 )
 from api.catalog.sections import get_parent_from_unit
-from api.catalog.semkez import semkez_to_comparable
+from api.catalog.semkez import is_stale, semkez_to_comparable
 from api.core.db import aget_meta_session, aget_session
 from api.core.env import Settings
 from api.routers.v1.units import get_unit
@@ -420,7 +421,7 @@ async def unit_detail(
             lecturers=lecturers,
             examiners=examiners,
             semkezs=semkezs,
-            is_outdated=newest_unit_id != unit.id,
+            is_outdated=is_stale(unit.semkez, [sk for _, sk in semkezs], date.today()),
             newest_unit_id=newest_unit_id,
             average_rating=average_rating,
             links=links,

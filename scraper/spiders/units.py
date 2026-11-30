@@ -147,7 +147,7 @@ class UnitsSpider(KeywordLoggerSpider):
     @override
     async def start(self):
         yield scrapy.Request(
-            "https://www.vvz.ethz.ch/Vorlesungsverzeichnis/",
+            "https://www.vvz.ethz.ch/Vorlesungsverzeichnis/sucheLehrangebotPre.view",
             callback=self.parse_latest_semkez,
             dont_filter=True,
         )

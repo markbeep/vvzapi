@@ -92,7 +92,8 @@ AUTOTHROTTLE_ENABLED = True
 # Enable and configure HTTP caching (disabled by default)
 # See https://docs.scrapy.org/en/latest/topics/downloader-middleware.html#httpcache-middleware-settings
 HTTPCACHE_ENABLED = True
-HTTPCACHE_IGNORE_HTTP_CODES = []
+# never cache server errors: a cached 502 gets replayed on every later run
+HTTPCACHE_IGNORE_HTTP_CODES = [500, 502, 503, 504]
 HTTPCACHE_STORAGE = "scraper.util.caching.db_httpcache.DBHTTPCache"
 
 # Set settings whose default value is deprecated to a future-proof value

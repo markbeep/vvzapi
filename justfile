@@ -44,6 +44,7 @@ test: test_jinja
     uv run djlint api/templates/ --check
     uv run ruff format --check api/ scraper/
     uv run ruff check
+    uv run pytest
 
 # Checks for API endpoints using Schemathesis (fuzzing)
 schemathesis:

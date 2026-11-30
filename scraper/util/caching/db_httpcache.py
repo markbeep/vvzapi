@@ -43,7 +43,8 @@ class DBHTTPCache(httpcache.FilesystemCacheStorage):
 
         # ignore cache for the index vvz page, so we can always fetch the latest official semester number
         if (
-            url == "https://www.vvz.ethz.ch/Vorlesungsverzeichnis/"
+            url
+            == "https://www.vvz.ethz.ch/Vorlesungsverzeichnis"  # normalized: no trailing slash
             or "sucheLehrangebotPre.view" in url
         ):
             self.logger.info(
@@ -60,7 +61,8 @@ class DBHTTPCache(httpcache.FilesystemCacheStorage):
 
         with Session(meta_engine.connect()) as session:
             entry = session.get(HTTPCache, url)
-        if not entry:
+        # 5xx rows may be left over from before HTTPCACHE_IGNORE_HTTP_CODES; never replay them
+        if not entry or entry.status_code >= 500:
             return None
         if entry.flagged:
             self.logger.info(
