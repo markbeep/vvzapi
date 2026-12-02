@@ -147,7 +147,9 @@ class UnitsSpider(KeywordLoggerSpider):
     @override
     async def start(self):
         yield scrapy.Request(
-            "https://www.vvz.ethz.ch/Vorlesungsverzeichnis/sucheLehrangebotPre.view",
+            # not sucheLehrangebotPre.view directly: that skips the applSessionid redirect and
+            # lands on the cookie test, which returns 403 to the scraper
+            "https://www.vvz.ethz.ch/Vorlesungsverzeichnis/",
             callback=self.parse_latest_semkez,
             dont_filter=True,
         )
