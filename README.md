@@ -165,10 +165,20 @@ In the data directory there'll be a `httpcache` directory containing all crawled
 
 ---
 
+### Semantic Search
+
+Semantic search needs an embedding server. Without `EMBEDDING_URL`, `semantic:` falls back to a title match.
+
+1. Add `EMBEDDING_URL=http://localhost:11434` to your local `.env`.
+2. Run `just ollama` in its own terminal. It starts the local embedding server in the foreground and pulls `embeddinggemma:300m` (the first run downloads ~600 MB). Stop it with Ctrl+C.
+3. Run `just embed` to migrate the local DB and embed its courses. The first run on a full DB embeds ~13.6k courses and takes roughly 25+ minutes on CPU; later runs only embed changed courses.
+
+The model is EmbeddingGemma-300M under the Gemma Terms of Use. It is downloaded at runtime and not shipped with vvzapi.
+
 ### API Server
 
 ```sh
-uv run fastapi dev api/main.py
+just dev
 ```
 
 #### Tailwindcss

@@ -25,6 +25,14 @@ alias s := scrape
 scrape:
     uv run -m scraper.main
 
+# Local embedding server for semantic search, in the foreground (Ctrl+C stops it; model kept in the vvzapi-ollama volume)
+ollama:
+    docker run --rm --init --name vvzapi-ollama -p 11434:11434 -e OLLAMA_KEEP_ALIVE=-1 -v vvzapi-ollama:/root/.ollama --entrypoint sh ollama/ollama:0.40.22 -c '(until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull embeddinggemma:300m) & exec ollama serve'
+
+# Embed changed courses into the local DB without crawling (needs `just ollama` and EMBEDDING_URL in .env; migrates first)
+embed: upgrade
+    uv run python -c "from scraper.main import update_embeddings; update_embeddings()"
+
 alias tw := tailwind
 
 tailwind:

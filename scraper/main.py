@@ -14,7 +14,10 @@ from api.catalog.dump import get_dump_table_names
 from api.catalog.materialize import update_materialized_views
 from api.core.db import engine, get_session
 from api.core.env import Settings as APISettings
+from api.core.logs import quiet_httpx_request_logs
 from scraper.analytics import record_scrape_run
+from scraper.embeddings import update_course_embeddings
+from scraper.env import Settings as ScraperSettings
 from scraper.spiders.lecturers import LecturersSpider
 from scraper.spiders.ratings import RatingsSpider
 from scraper.spiders.units import UnitsSpider
@@ -52,6 +55,28 @@ def update_materialized_view():
     logger.info("Finished scraping data, updating materialized tables")
     with next(get_session()) as session:
         update_materialized_views(session)
+
+
+def update_embeddings():
+    # Logging setup for `just embed`; a no-op in a full scrape, where Scrapy already set it up.
+    logging.basicConfig(
+        level=ScraperSettings().log_level.upper(),
+        format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    )
+    quiet_httpx_request_logs()
+    logging.getLogger("httpcore").setLevel(logging.WARNING)  # per-request DEBUG noise
+    if not APISettings().embedding_url:
+        logger.warning("EMBEDDING_URL is not set, skipping course embeddings")
+        return
+    logger.info("Updating course embeddings")
+    # Embeddings are optional: never let them fail the scrape, export or vacuum.
+    try:
+        with next(get_session()) as session:
+            n = update_course_embeddings(session)
+    except Exception:
+        logger.exception("Updating course embeddings failed")
+        return
+    logger.info(f"Embedded {n} courses")
 
 
 def export_database():
@@ -93,5 +118,6 @@ if __name__ == "__main__":
     crawl()
     record_scrape_run()
     update_materialized_view()
+    update_embeddings()
     export_database()
     vacuum()

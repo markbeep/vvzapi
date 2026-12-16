@@ -35,6 +35,7 @@ from api.search.router import SearchResultView, run_search
 logger = KeywordLoggerAdapter(logging.getLogger(__name__), {})
 
 OrderBy = Literal[
+    "relevance",
     "title",
     "title_german",
     "title_english",
@@ -196,19 +197,27 @@ async def search_units(
     query: Annotated[
         str,
         Field(
-            description='VVZ query, e.g. \'y:2026 s:fs o:"computer science master" o:"core course"\'. Plain text matches course titles. See the vvzapi://search-syntax resource.',
+            description='VVZ query, e.g. \'y:2026 s:fs o:"computer science master" o:"core course"\'. Plain text matches course titles only; use `semantic:"phrase"` to match descriptions by meaning. See the vvzapi://search-syntax resource.',
         ),
     ],
     limit: Annotated[
         int, Field(ge=1, le=100, description="Max course numbers per page.")
     ] = 20,
     offset: Annotated[int, Field(ge=0, description="Pagination offset.")] = 0,
-    order_by: Annotated[OrderBy, Field(description="Sort field.")] = "year",
+    order_by: Annotated[
+        OrderBy,
+        Field(
+            description="Sort field. `relevance` (default) sorts by semantic closeness when the query has a `semantic:` term, else by title."
+        ),
+    ] = "relevance",
     order: Annotated[
         Literal["asc", "desc"], Field(description="Sort direction.")
     ] = "desc",
 ) -> dict[str, JsonValue]:
     """Search ETH Zurich courses by title, number, lecturer, programme, department, credits, semester or rating.
+    Plain words match titles; use `semantic:"phrase"` (alias `sim:`, up to 3 per query) to match by
+    meaning in English or German. `order_by="relevance"` (default) sorts closest first when the query
+    has a semantic term, else by title.
 
     Returns one compact record per course number: latest title(s), credits, levels, departments,
     language, CourseReview rating, and a `semesters` map of semkez -> learning unit id (pass those
@@ -460,6 +469,6 @@ def search_syntax() -> str:
         return _SYNTAX_GUIDE.read_text(encoding="utf-8")
     except OSError:
         return (
-            "Search syntax guide unavailable. Plain text matches course titles; use key:value "
+            "Search syntax guide unavailable. Plain text matches course titles (`sim:phrase` matches by meaning); use key:value "
             'filters such as y:2026, s:fs, o:"program name", lecturer:"surname", c>=10.'
         )

@@ -557,6 +557,18 @@ class Rating(BaseModel, table=True):
         return round(avg, 2)
 
 
+class CourseEmbedding(BaseModel, table=True):
+    """Semantic search embedding of a course number's latest unit."""
+
+    number: str = Field(primary_key=True)
+    model: str
+    """Embedding model id, e.g. `embeddinggemma-300m@768`."""
+    text_hash: str
+    """Hash of the embedded text, to skip re-embedding unchanged courses."""
+    vector: bytes
+    """Little-endian float32 vector, as produced by `sqlite_vec.serialize_float32`."""
+
+
 class LatestSemkez(BaseModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     semkez: str

@@ -49,6 +49,14 @@ class Settings(BaseSettings):
 
     clickhouse: Clickhouse = Clickhouse()
 
+    embedding_url: str | None = None
+    """Ollama base URL, e.g. http://ollama:11434"""
+    embedding_model: str = "embeddinggemma:300m"
+    embedding_timeout_ms: int = 150
+    semantic_distance_floor: float = 0.60
+    semantic_distance_margin: float = 0.08
+    semantic_distance_cap: float = 0.80
+
     flag_webhook: str | None = None
     """Endpoint to send webhooks to if a unit is flagged"""
 

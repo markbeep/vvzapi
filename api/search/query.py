@@ -34,6 +34,7 @@ QueryKey = TLiteral[
     "year",
     "semester",
     "semkez",
+    "semantic",
     "lecturer",
     "descriptions",
     "descriptions_german",
@@ -48,6 +49,10 @@ QueryKey = TLiteral[
     "restricted",
     "primary_target_group",
 ]
+
+OrderKey = TLiteral[QueryKey, "relevance"]
+
+MAX_SEMANTIC_PHRASES = 3
 
 mapping: dict[str, QueryKey] = {
     "t": "title",
@@ -79,6 +84,7 @@ mapping: dict[str, QueryKey] = {
     "ptg": "primary_target_group",
     "target": "primary_target_group",
     "target_group": "primary_target_group",
+    "sim": "semantic",
 }
 
 
@@ -168,6 +174,20 @@ class OR(LogicalOperator):
 
 class AND(LogicalOperator):
     pass
+
+
+def semantic_phrases(op: AND | OR) -> list[str]:
+    """Distinct non-empty semantic phrases; ValueError (HTTP 400) above the limit."""
+    phrases: list[str] = []
+    for filter_ in op:
+        if filter_.key != "semantic":
+            continue
+        phrase = filter_.value.strip()
+        if phrase and phrase not in phrases:
+            phrases.append(phrase)
+    if len(phrases) > MAX_SEMANTIC_PHRASES:
+        raise ValueError(f"At most {MAX_SEMANTIC_PHRASES} semantic: terms per query")
+    return phrases
 
 
 def _find_closest_operators(key: str) -> QueryKey | None:

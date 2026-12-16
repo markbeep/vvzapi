@@ -24,6 +24,7 @@ dependencies = [
     "scrapy>=2.19.0",
     "slowapi>=0.1.10",
     "sqlalchemy[asyncio]>=2.1.6",
+    "sqlite-vec>=0.1.9",
     "sqlmodel>=0.0.48",
     "toml>=0.10.2",
 ]
@@ -42,7 +43,7 @@ include = ["api", "scraper"]
 reportDeprecated = false
 reportUninitializedInstanceVariable = false
 reportUnusedCallResult = false
-allowedUntypedLibraries = ["jinja2_pluralize", "slowapi", "jinjax", "opentelemetry"]
+allowedUntypedLibraries = ["jinja2_pluralize", "slowapi", "jinjax", "opentelemetry", "sqlite_vec"]
 
 [tool.djlint]
 profile = "django"

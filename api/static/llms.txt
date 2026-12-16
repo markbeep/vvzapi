@@ -10,7 +10,7 @@ VVZ API is a search engine for ETH Zurich course catalogue (Vorlesungsverzeichni
 
 ## How Search Works
 
-- By default, any plain text is matched against **course titles** (both English and German).
+- By default, any plain text is matched against **course titles** (both English and German), not descriptions. To match by meaning, use `semantic:` (see below).
 - To filter on a specific field, use `key:value` syntax.
 - Multiple filters are combined with **logical AND** by default.
 - Use `OR` (case-insensitive) between terms for logical OR.
@@ -21,15 +21,15 @@ VVZ API is a search engine for ETH Zurich course catalogue (Vorlesungsverzeichni
 ## API Endpoint
 
 ```
-GET /api/v0/search?q={query}&offset=0&limit=20&order_by=year&order=desc
+GET /api/v0/search?q={query}&offset=0&limit=20&order_by=relevance
 ```
 
 Parameters:
 - `q` (required): the search query string using the syntax described below
 - `offset`: pagination offset (default 0)
 - `limit`: number of results per page (default 20)
-- `order_by`: field to sort by — one of: title, title_german, title_english, number, credits, year, semester, semkez, lecturer, department, level, language, coursereview. `year` sorts groups by the newest unit in each course group.
-- `order`: "desc" (default) or "asc"
+- `order_by`: field to sort by — one of: relevance, title, title_german, title_english, number, credits, year, semester, semkez, lecturer, department, level, language, coursereview. `relevance` (default) sorts by semantic closeness when the query has a `semantic:` term, else by title. `year` sorts groups by the newest unit in each course group.
+- `order`: "desc" (default) or "asc"; ignored for `relevance`.
 
 The full response JSON contains:
 - `total`: total number of matching course numbers
@@ -85,6 +85,11 @@ Each key also has short aliases for convenience.
 | language             | lang                     | The language the course is taught in. |
 | offered              | off, o                   | Matches against the section path the course is offered in. See detailed explanation below. |
 | coursereview         | cr                       | Filters by combined average rating on CourseReview (0.0–5.0). Supports comparison operators. |
+| semantic             | sim                      | Matches by meaning (title and description), e.g. `semantic:"climate policy"`. See "Semantic search" below. |
+
+## Semantic search
+
+`semantic:"phrase"` (alias `sim:`) matches courses by meaning, using their title and description, in English or German. Up to 3 per query. Results are sorted by relevance by default (closest first); without a `semantic:` term, relevance sorts by title.
 
 ## Semesters at ETH
 
@@ -210,6 +215,11 @@ o:"mechanical engineering master" cr>=4.0
 ### Find German-language courses in a department
 ```
 dep:architecture lang:deutsch
+```
+
+### Find courses similar in meaning to a phrase
+```
+sim:"robots that learn from demonstration" y=2026
 ```
 
 ## Tips for LLM Agents

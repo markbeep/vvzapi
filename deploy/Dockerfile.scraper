@@ -1,13 +1,15 @@
-FROM astral/uv:python3.14-alpine AS deps
+FROM astral/uv:python3.14-trixie-slim AS deps
 WORKDIR /app
 
 COPY uv.lock pyproject.toml .python-version ./
 RUN uv sync --frozen --no-cache --no-dev
 
-FROM python:3.14-alpine AS final
+FROM python:3.14-slim-trixie AS final
 WORKDIR /app
 
 COPY --from=deps /app/.venv /app/.venv
+# Lecturer search uses concat(), which needs SQLite >= 3.44 (trixie ships 3.46).
+RUN python -c "import sqlite3; assert sqlite3.sqlite_version_info >= (3, 44), sqlite3.sqlite_version"
 
 # version is read from the pyproject.toml
 COPY alembic.ini pyproject.toml scrapy.cfg ./

@@ -113,3 +113,9 @@ API_CLIENT_REQUESTS = Counter(
     "API requests grouped by endpoint, client type and client family.",
     ["endpoint", "client_type", "client_family"],
 )
+
+SEMANTIC_FALLBACKS = Counter(
+    "vvzapi_semantic_embedding_fallbacks_total",
+    "Semantic searches that fell back to non-semantic results, by reason (disabled, timeout, error).",
+    ["reason"],
+)

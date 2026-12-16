@@ -2,7 +2,7 @@
     query: str,
     page: int,
     limit: int,
-    order_by: QueryKey,
+    order_by: OrderKey,
     order: str,
     results: SearchResponse | None = None,
     error: str | None = None,
@@ -54,6 +54,7 @@
                     <select name="order_by"
                             class="select select-ghost select-sm max-w-fit"
                             aria-label="Order results by">
+                        <option value="relevance" {% if order_by == "relevance" %}selected{% endif %}>Relevance</option>
                         <option value="year" {% if order_by == "year" %}selected{% endif %}>newest offering</option>
                         <option value="title"
                                 {% if order_by in ("title", "title_english") %}selected{% endif %}>English title</option>

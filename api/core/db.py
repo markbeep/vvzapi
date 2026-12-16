@@ -1,6 +1,9 @@
 from sqlite3 import Connection as SQLiteConnection
 
+import aiosqlite
+import sqlite_vec
 from sqlalchemy import create_engine, event
+from sqlalchemy.dialects.sqlite.aiosqlite import AsyncAdapt_aiosqlite_connection
 from sqlalchemy.ext.asyncio.engine import create_async_engine
 from sqlmodel import Session, text
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -19,6 +22,26 @@ def _use_wal(dbapi_connection: SQLiteConnection, _connection_record: object) -> 
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")
     cursor.close()
+
+
+def _load_sqlite_vec(
+    dbapi_connection: SQLiteConnection, _connection_record: object
+) -> None:
+    dbapi_connection.enable_load_extension(True)
+    sqlite_vec.load(dbapi_connection)
+    dbapi_connection.enable_load_extension(False)
+
+
+async def _aload_sqlite_vec_async(conn: aiosqlite.Connection) -> None:
+    await conn.enable_load_extension(True)
+    await conn.load_extension(sqlite_vec.loadable_path())
+    await conn.enable_load_extension(False)
+
+
+def _aload_sqlite_vec(
+    dbapi_connection: AsyncAdapt_aiosqlite_connection, _connection_record: object
+) -> None:
+    dbapi_connection.run_async(_aload_sqlite_vec_async)
 
 
 engine = create_engine(
@@ -51,6 +74,9 @@ ameta_engine = create_async_engine(
 
 for _engine in (engine, aengine.sync_engine, meta_engine, ameta_engine.sync_engine):
     event.listen(_engine, "connect", _use_wal)
+
+event.listen(engine, "connect", _load_sqlite_vec)
+event.listen(aengine.sync_engine, "connect", _aload_sqlite_vec)
 
 
 def get_session():

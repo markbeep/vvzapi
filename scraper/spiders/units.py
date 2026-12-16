@@ -222,7 +222,10 @@ class UnitsSpider(KeywordLoggerSpider):
                     yield UnitLevelMapping(unit_id=id, level=level)
                 elif dept:
                     yield UnitDepartmentMapping(unit_id=id, department=dept)
-                else:  # only yield unit on root page without filters
+                else:
+                    # Only yield unit on root page without filters.
+                    # Units can differ between different pages because of weird/inconsistent
+                    # caching across different searches.
                     yield unit
 
             # get the full section structure

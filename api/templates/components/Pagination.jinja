@@ -2,7 +2,7 @@
     query: str,
     page: int,
     limit: int,
-    order_by: QueryKey,
+    order_by: OrderKey,
     order: str,
     results: SearchResponse,
     prefetch_next_page: bool = False,
@@ -23,7 +23,7 @@
         <input type="checkbox" switch id="haptic-trigger">
     </label>
 
-    {% set q_order_by = '&order_by=' + order_by if order_by != 'title_english' else '' %}
+    {% set q_order_by = '&order_by=' + order_by if order_by != 'relevance' else '' %}
     {% set q_limit = '&limit=%d' % limit if limit != 20 else '' %}
     {% set q_order = '&order=' + order if order != 'asc' else '' %}
 

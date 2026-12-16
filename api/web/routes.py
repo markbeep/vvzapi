@@ -39,9 +39,10 @@ from api.catalog.semkez import is_stale, semkez_to_comparable
 from api.core.db import aget_meta_session, aget_session
 from api.core.env import Settings
 from api.routers.v1.units import get_unit
-from api.search.query import QueryKey, offered_in_query
+from api.search.query import OrderKey, offered_in_query
 from api.search.router import run_search
 from api.web.search_context import (
+    SortKey,
     build_new_search_context,
     build_new_search_state,
     compose_query,
@@ -60,7 +61,7 @@ async def root(
     query: Annotated[str | None, Query(alias="q"), str] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
-    order_by: QueryKey = "title_english",
+    order_by: OrderKey = "relevance",
     order: str | None = None,
 ):
     if order is None:
@@ -190,10 +191,7 @@ async def new_search(
         float,
         Query(ge=0, le=5, description="Minimum CourseReview average; 0 means any."),
     ] = 0,
-    sort: Annotated[
-        Literal["title", "number", "credits", "latest", "coursereview"],
-        Query(description="Sort key."),
-    ] = "title",
+    sort: Annotated[SortKey, Query(description="Sort key.")] = "relevance",
     order: Annotated[
         Literal["asc", "desc"] | None,
         Query(description="Sort direction; defaults per sort key."),

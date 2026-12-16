@@ -32,7 +32,7 @@ from api.search.query import AND, OR, Operator
 # `app`     = a programmatic client: HTTP library, SDK, CLI or custom client.
 ClientType = Literal["browser", "crawler", "app", "unknown"]
 RequestKind = Literal["web", "api", "asset", "monitoring"]
-QueryType = Literal["empty", "free_text", "keyword", "fielded", "boolean"]
+QueryType = Literal["empty", "free_text", "keyword", "fielded", "boolean", "semantic"]
 BooleanOp = Literal["single", "and", "or", "mixed", "none"]
 
 # A filter leaf as it is stored: (key, operator, negated).
@@ -235,6 +235,8 @@ def categorize_query(raw_query: str, filter_keys: set[str]) -> QueryType:
     stripped = raw_query.strip()
     if not stripped:
         return "empty"
+    if "semantic" in filter_keys:
+        return "semantic"
     lowered = stripped.lower()
     if _BOOLEAN_PATTERN.search(lowered):
         return "boolean"

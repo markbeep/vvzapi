@@ -96,28 +96,31 @@
                                 {% endfor %}
                             </select>
                         </label>
-                        <a class="ns-dir"
-                           href="{{ toggle_order_url }}"
-                           title="Reverse sort order">
-                            {% if order == "asc" %}
-                                <svg viewBox="0 0 12 12"
-                                     fill="none"
-                                     stroke="currentColor"
-                                     stroke-width="1.6"
-                                     aria-hidden="true">
-                                    <path d="M6 10V2M3 5l3-3 3 3" />
-                                </svg>
-                            {% else %}
-                                <svg viewBox="0 0 12 12"
-                                     fill="none"
-                                     stroke="currentColor"
-                                     stroke-width="1.6"
-                                     aria-hidden="true">
-                                    <path d="M6 2v8M3 7l3 3 3-3" />
-                                </svg>
-                            {% endif %}
-                            {{ direction_label }}
-                        </a>
+                        {# relevance has no direction #}
+                        {% if sort != "relevance" %}
+                            <a class="ns-dir"
+                               href="{{ toggle_order_url }}"
+                               title="Reverse sort order">
+                                {% if order == "asc" %}
+                                    <svg viewBox="0 0 12 12"
+                                         fill="none"
+                                         stroke="currentColor"
+                                         stroke-width="1.6"
+                                         aria-hidden="true">
+                                        <path d="M6 10V2M3 5l3-3 3 3" />
+                                    </svg>
+                                {% else %}
+                                    <svg viewBox="0 0 12 12"
+                                         fill="none"
+                                         stroke="currentColor"
+                                         stroke-width="1.6"
+                                         aria-hidden="true">
+                                        <path d="M6 2v8M3 7l3 3 3-3" />
+                                    </svg>
+                                {% endif %}
+                                {{ direction_label }}
+                            </a>
+                        {% endif %}
                         <label class="ns-control" for="ns-limit">
                             Show
                             <select id="ns-limit" name="limit" data-autosubmit>

@@ -7,27 +7,37 @@ from fastapi import Request
 
 from api.catalog.models import Department, Level
 from api.catalog.section_filters import SectionFilterData, get_section_filter_data
-from api.search.query import QueryKey, offered_in_query
+from api.search.query import OrderKey, offered_in_query
 from api.search.schemas import SearchResponse
 
-type SortKey = Literal["title", "number", "credits", "latest", "coursereview"]
+type SortKey = Literal[
+    "relevance", "title", "number", "credits", "latest", "coursereview"
+]
 type SortDirection = Literal["asc", "desc"]
 
 SORT_ORDER: dict[SortKey, SortDirection] = {
+    "relevance": "asc",
     "title": "asc",
     "number": "asc",
     "credits": "desc",
     "latest": "desc",
     "coursereview": "desc",
 }
-SORT_ORDER_BY: dict[SortKey, QueryKey] = {
+SORT_ORDER_BY: dict[SortKey, OrderKey] = {
+    "relevance": "relevance",
     "title": "title_english",
     "number": "number",
     "credits": "credits",
     "latest": "year",
     "coursereview": "coursereview",
 }
-SORT_KEYS: tuple[SortKey, ...] = ("title", "credits", "latest", "coursereview")
+SORT_KEYS: tuple[SortKey, ...] = (
+    "relevance",
+    "title",
+    "credits",
+    "latest",
+    "coursereview",
+)
 FILTER_KEYS = {
     "program",
     "section",
@@ -56,7 +66,7 @@ class NewSearchState:
     limit: int
     page: int
     section_data: SectionFilterData
-    order_by: QueryKey
+    order_by: OrderKey
 
 
 class SearchChip(TypedDict):
@@ -164,7 +174,7 @@ async def build_new_search_state(
     depts: Sequence[str],
     min_credits: int,
     min_rating: float,
-    sort: SortKey,
+    sort: SortKey = "relevance",
     order: SortDirection | None,
     limit: int,
     page: int,
@@ -189,7 +199,7 @@ async def build_new_search_state(
     dept_order = {str(dept.value) for dept in Department}
     dept_values = tuple(dept for dept in depts if dept in dept_order)
 
-    sort_value: SortKey = sort if sort in SORT_ORDER else "title"
+    sort_value: SortKey = sort if sort in SORT_ORDER else "relevance"
     order_value: SortDirection = (
         "asc"
         if order == "asc"
@@ -261,6 +271,8 @@ def _url_without(
 
 
 def _direction_label(sort: SortKey, order: SortDirection) -> str:
+    if sort == "relevance":
+        return "Best match"
     if sort == "title":
         return "A–Z" if order == "asc" else "Z–A"
     if sort == "number":
@@ -394,6 +406,7 @@ def build_new_search_context(
         ),
         "limits": (20, 40, 60, 80, 100),
         "sort_options": (
+            ("relevance", "Relevance"),
             ("title", "Alphabetical"),
             ("number", "Number"),
             ("credits", "ECTS"),

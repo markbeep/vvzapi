@@ -1,5 +1,6 @@
 import asyncio
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from timeit import default_timer
@@ -9,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from pyparsing import ParseException
+from sqlalchemy import Float, true
 from sqlalchemy.orm import aliased, load_only
 from sqlalchemy.sql.elements import BinaryExpression, ColumnElement
 from sqlmodel import (
@@ -46,6 +48,7 @@ from api.analytics.prometheus import (
     SEARCH_ZERO_RESULTS,
 )
 from api.catalog.models import (
+    CourseEmbedding,
     Department,
     LearningUnit,
     Lecturer,
@@ -59,14 +62,17 @@ from api.catalog.models import (
 )
 from api.catalog.semkez import semkez_to_comparable
 from api.core.db import aengine
+from api.core.env import Settings
 from api.core.pydantic_type import Int64
+from api.search.embedding import EMBEDDING_MODEL_ID, embed_queries
 from api.search.query import (
     AND,
     OR,
     FilterOperator,
     Operator,
-    QueryKey,
+    OrderKey,
     build_search_operators,
+    semantic_phrases,
 )
 from api.search.schemas import GroupedLearningUnits, SearchResponse
 
@@ -190,16 +196,56 @@ def _compact_load_option():
     return load_only(*_COMPACT_LOAD_ATTRIBUTES)  # pyright: ignore[reportArgumentType]
 
 
-def _build_boolean_clause(op: AND | OR):
+def _semantic_distance(ce: type[CourseEmbedding], vector: bytes):
+    return func.vec_distance_cosine(col(ce.vector), vector, type_=Float[float]())
+
+
+def _semantic_best(vector: bytes):
+    nearest = aliased(CourseEmbedding)
+    return (
+        select(func.min(_semantic_distance(nearest, vector)))
+        .where(col(nearest.model) == EMBEDDING_MODEL_ID)
+        .scalar_subquery()
+    )
+
+
+def _semantic_match_numbers(vector: bytes) -> SelectOfScalar[str]:
+    """Course numbers that semantically match `vector`; the only home of the cutoff rule.
+
+    A course matches when its distance < max(floor, min(best + margin, cap)), where best
+    is the phrase's smallest distance to any course, independent of other filters.
+    Uncorrelated, so SQLite computes it once per statement, not once per unit row.
+    """
+    settings = Settings()
+    ce = aliased(CourseEmbedding)
+    best = _semantic_best(vector)
+    cutoff = func.max(
+        settings.semantic_distance_floor,
+        func.min(
+            best + settings.semantic_distance_margin, settings.semantic_distance_cap
+        ),
+    )
+    return (
+        select(col(ce.number))
+        .where(
+            col(ce.model) == EMBEDDING_MODEL_ID,
+            _semantic_distance(ce, vector) < cutoff,
+        )
+        .correlate(None)
+    )
+
+
+def _build_boolean_clause(op: AND | OR, vectors: Mapping[str, bytes]):
     with tracer.start_as_current_span("build_boolean_clause") as span:
         booleans: list[BinaryExpression[bool] | ColumnElement[bool]] = []
         filters_used = OR(ops=[]) if isinstance(op, OR) else AND(ops=[])
+        has_empty_semantic = False
 
         offered_in_names: set[str] = set()
         not_offered_in_names: set[str] = set()
         for filter_ in op.ops:
             if isinstance(filter_, (AND, OR)):
-                clause, used_filters = _build_boolean_clause(filter_)
+                clause, used_filters = _build_boolean_clause(filter_, vectors)
                 booleans.append(clause)
                 filters_used.ops.append(used_filters)
                 continue
@@ -619,6 +665,32 @@ def _build_boolean_clause(op: AND | OR):
                     else:
                         booleans.append(col(LearningUnit.priority).is_(None))
                     filters_used.ops.append(filter_)
+                case "semantic":
+                    phrase = filter_.value.strip()
+                    if not phrase:
+                        has_empty_semantic = True
+                        filters_used.ops.append(filter_)
+                        continue
+                    vector = vectors.get(phrase)
+                    title_match = or_(
+                        func.coalesce(LearningUnit.title, "").contains(phrase),
+                        func.coalesce(LearningUnit.title_english, "").contains(phrase),
+                    )
+                    if vector is not None:
+                        # number is NOT NULL in courseembedding, so NOT IN is safe
+                        # No vectors at all (best is NULL): title fallback.
+                        clause = or_(
+                            col(LearningUnit.number).in_(
+                                _semantic_match_numbers(vector)
+                            ),
+                            and_(_semantic_best(vector).is_(None), title_match),
+                        )
+                    else:
+                        clause = title_match
+                    if filter_.operator == Operator.ne:
+                        clause = not_(clause)
+                    booleans.append(clause)
+                    filters_used.ops.append(filter_)
 
         # matches all filters
         if offered_in_names:
@@ -649,7 +721,10 @@ def _build_boolean_clause(op: AND | OR):
         span.set_attribute("filter_keys", str(filters_used))
 
         if len(booleans) == 0:
-            raise ValueError("No valid filters found")
+            if has_empty_semantic:
+                booleans.append(true())
+            else:
+                raise ValueError("No valid filters found")
 
         if isinstance(op, AND):
             return and_(*booleans), filters_used
@@ -662,9 +737,10 @@ async def match_filters(
     *,
     offset: int = 0,
     limit: int = 20,
-    order_by: QueryKey = "year",
+    order_by: OrderKey = "relevance",
     descending: bool = True,
     result_view: SearchResultView = SearchResultView.full,
+    query_vectors: Mapping[str, bytes] | None = None,
 ) -> SearchMatch:
     with tracer.start_as_current_span("match_filters") as span:
         span.set_attribute("offset", offset)
@@ -672,6 +748,8 @@ async def match_filters(
         span.set_attribute("order_by", order_by)
         span.set_attribute("descending", descending)
         span.set_attribute("result_view", result_view.value)
+
+        vectors = query_vectors or {}
 
         # query to perform the initial filtering
         query = select(
@@ -753,7 +831,7 @@ async def match_filters(
         ###################
         # Build the query #
         ###################
-        clause, filters_used = _build_boolean_clause(filters)
+        clause, filters_used = _build_boolean_clause(filters, vectors)
 
         # we consider units with missing numbers a fluke anyway
         query = query.where(clause, col(LearningUnit.number).is_not(None))
@@ -798,6 +876,8 @@ async def match_filters(
                 | "priority"
                 | "restricted"
                 | "primary_target_group"
+                | "semantic"
+                | "relevance"
             ):
                 pass
 
@@ -821,7 +901,53 @@ async def match_filters(
             .correlate(LearningUnit)
             .scalar_subquery()
         )
-        if order_by in ("title", "title_english", "title_german"):
+        relevance_order = None
+        relevance_join = None
+        if order_by == "relevance":
+            relevance_vectors = [
+                vectors[p]
+                for p in dict.fromkeys(
+                    f.value.strip()
+                    for f in filters
+                    if f.key == "semantic" and f.operator != Operator.ne
+                )
+                if p in vectors
+            ]
+            if relevance_vectors:
+                # One distance sum per course number, materialized once per statement.
+                ce = aliased(CourseEmbedding)
+                total = _semantic_distance(ce, relevance_vectors[0])
+                for vector in relevance_vectors[1:]:
+                    total = total + _semantic_distance(ce, vector)
+                relevance = (
+                    select(col(ce.number), total.label("distance"))
+                    .where(col(ce.model) == EMBEDDING_MODEL_ID)
+                    .cte("semantic_relevance")
+                    .prefix_with("MATERIALIZED")
+                )
+                relevance_join = (
+                    relevance,
+                    relevance.c.number == col(LearningUnit.number),
+                )
+                # Courses without a vector sort last, as 2.0 (max distance) per phrase.
+                relevance_order = func.coalesce(
+                    relevance.c.distance, 2.0 * len(relevance_vectors)
+                )
+
+        if order_by == "relevance":
+            if relevance_order is not None:
+                number_order_clauses = [
+                    relevance_order,
+                    latest_title.asc(),
+                    col(LearningUnit.number).asc(),
+                ]
+            else:
+                number_order_clauses = [
+                    latest_title.asc(),
+                    latest_semkez.desc(),
+                    col(LearningUnit.number).asc(),
+                ]
+        elif order_by in ("title", "title_english", "title_german"):
             number_order_clauses = [
                 latest_title.desc() if descending else latest_title.asc(),
                 latest_semkez.desc(),
@@ -852,8 +978,11 @@ async def match_filters(
         # We filter for all unit numbers that can be shown as results (with sorting + page limits)
         # For example: https://vvzapi.ch/unit/199098 got renamed from "Geo.BigData(Science)" to "Geospatial data processing with AI tools – an overview".
         # Searching for "big data" would match the old one, but the new one would show if we didn't re-apply filters.
+        numbers_query = (
+            query if relevance_join is None else query.outerjoin(*relevance_join)
+        )
         valid_numbers = (
-            query.with_only_columns(col(LearningUnit.number))
+            numbers_query.with_only_columns(col(LearningUnit.number))
             .distinct()
             .order_by(*number_order_clauses)
             .offset(offset)
@@ -1069,7 +1198,7 @@ async def match_filters(
 
 QUERY_DESCRIPTION = (
     'VVZ search query, e.g. `y:2026 s:fs o:"computer science master"`. Plain text '
-    "matches course titles. Syntax: https://vvzapi.ch/guide"
+    'matches course titles only; `semantic:"phrase"` matches by meaning. Syntax: https://vvzapi.ch/guide'
 )
 ORDER_DESCRIPTION = "Sort direction: `asc` or `desc`."
 OFFSET_DESCRIPTION = (
@@ -1092,7 +1221,7 @@ async def search_units(
     limit: Annotated[
         Int64, Query(ge=1, le=1000, description="Course numbers per page.")
     ] = 20,
-    order_by: Annotated[QueryKey, Query(description="Sort key.")] = "year",
+    order_by: Annotated[OrderKey, Query(description="Sort key.")] = "relevance",
     order: Annotated[str, Query(description=ORDER_DESCRIPTION)] = "desc",
 ) -> SearchResponse:
     """Full learning-unit records, grouped by course number.
@@ -1131,7 +1260,7 @@ async def search_compact(
     limit: Annotated[
         Int64, Query(ge=1, le=2000, description="Course numbers per page.")
     ] = 20,
-    order_by: Annotated[QueryKey, Query(description="Sort key.")] = "year",
+    order_by: Annotated[OrderKey, Query(description="Sort key.")] = "relevance",
     order: Annotated[str, Query(description=ORDER_DESCRIPTION)] = "desc",
 ) -> CompactSearchResponse:
     """One summary per matching course number instead of full unit records.
@@ -1182,7 +1311,7 @@ async def search_numbers(
     limit: Annotated[
         Int64, Query(ge=1, le=10_000, description="Course numbers per page.")
     ] = 20,
-    order_by: Annotated[QueryKey, Query(description="Sort key.")] = "year",
+    order_by: Annotated[OrderKey, Query(description="Sort key.")] = "relevance",
     order: Annotated[str, Query(description=ORDER_DESCRIPTION)] = "desc",
 ) -> NumbersResponse:
     """Only the matching course numbers (e.g. `252-0027-00L`), no unit data.
@@ -1234,7 +1363,7 @@ async def search_ids(
         Int64,
         Query(ge=1, le=10_000, description="Learning units per page."),
     ] = 20,
-    order_by: Annotated[QueryKey, Query(description="Sort key.")] = "year",
+    order_by: Annotated[OrderKey, Query(description="Sort key.")] = "relevance",
     order: Annotated[str, Query(description=ORDER_DESCRIPTION)] = "desc",
 ) -> IdsResponse:
     """Only the ids of learning units that match the query.
@@ -1282,7 +1411,7 @@ async def run_search(
     *,
     offset: int = 0,
     limit: int = 20,
-    order_by: QueryKey = "year",
+    order_by: OrderKey = "relevance",
     order: str = "desc",
     source: str = "api",
     view: str = "api",
@@ -1298,7 +1427,7 @@ async def run_search(
     *,
     offset: int = 0,
     limit: int = 20,
-    order_by: QueryKey = "year",
+    order_by: OrderKey = "relevance",
     order: str = "desc",
     source: str = "api",
     view: str = "api",
@@ -1314,7 +1443,7 @@ async def run_search(
     *,
     offset: int = 0,
     limit: int = 20,
-    order_by: QueryKey = "year",
+    order_by: OrderKey = "relevance",
     order: str = "desc",
     source: str = "api",
     view: str = "api",
@@ -1330,7 +1459,7 @@ async def run_search(
     *,
     offset: int = 0,
     limit: int = 20,
-    order_by: QueryKey = "year",
+    order_by: OrderKey = "relevance",
     order: str = "desc",
     source: str = "api",
     view: str = "api",
@@ -1345,7 +1474,7 @@ async def run_search(
     *,
     offset: int = 0,
     limit: int = 20,
-    order_by: QueryKey = "year",
+    order_by: OrderKey = "relevance",
     order: str = "desc",
     source: str = "api",
     view: str = "api",
@@ -1390,6 +1519,17 @@ async def run_search(
                         detail=f"Error parsing query: {e!s}",
                     )
 
+            try:
+                phrases = semantic_phrases(search_operators)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=HTTP_400_BAD_REQUEST, detail=str(exc)
+                ) from exc
+            query_vectors: dict[str, bytes] = {}
+            if phrases:
+                with observe_stage("embed"):
+                    query_vectors = await embed_queries(phrases)
+
             # default to desc
             descending = not order.startswith("asc")
 
@@ -1402,6 +1542,7 @@ async def run_search(
                     order_by=order_by,
                     descending=descending,
                     result_view=result_view,
+                    query_vectors=query_vectors,
                 )
                 count = matched.count
                 filters_used = matched.filters_used

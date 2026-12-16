@@ -43,7 +43,7 @@ RESCRAPE_SEMKEZS = get_last_semesters(4) if enable_rescrape else None
 clauses = []
 oldest_urls = set[str]()
 flagged = set[str]()
-if RESCRAPE_SEMKEZS is not None:
+if RESCRAPE_SEMKEZS:  # empty when the cache holds no semesters yet
     clauses = or_(
         *[
             col(HTTPCache.url).contains(f"semkez={semkez}")

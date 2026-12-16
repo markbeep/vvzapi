@@ -233,6 +233,15 @@
                             </td>
                         </tr>
                         <tr>
+                            <td class="px-4 py-3 font-mono font-bold">semantic</td>
+                            <td class="px-4 py-3 font-mono text-gray-500">sim</td>
+                            <td class="px-4 py-3">
+                                Matches courses by meaning, using their title and description, in
+                                English or German (e.g. <code>semantic:"climate policy"</code>). Up to 3
+                                per query. Results are sorted by relevance by default.
+                            </td>
+                        </tr>
+                        <tr>
                             <td class="px-4 py-3 font-mono font-bold">coursereview</td>
                             <td class="px-4 py-3 font-mono text-gray-500">cr</td>
                             <td class="px-4 py-3">
@@ -362,6 +371,16 @@
                     <div class="card-body p-4">
                         <code class="text-accent font-bold block mb-1">-primary_target_group:"Data Science"</code>
                         <span class="text-sm text-base-content/80">Find courses not intended for Data Science students.</span>
+                    </div>
+                </div>
+            </a>
+
+            <a href="/?q=sim%3A%22robots+that+learn+from+demonstration%22+y%3D2026"
+               class="block group">
+                <div class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="card-body p-4">
+                        <code class="text-accent font-bold block mb-1">sim:"robots that learn from demonstration" y=2026</code>
+                        <span class="text-sm text-base-content/80">Find 2026 courses whose content is about robots learning from demonstration.</span>
                     </div>
                 </div>
             </a>
