@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.3.0](https://github.com/markbeep/vvzapi/compare/v2.2.0...v2.3.0) (2026-12-16)
+
+
+### Features
+
+* add semantic search. Closes [#28](https://github.com/markbeep/vvzapi/issues/28) ([8b63702](https://github.com/markbeep/vvzapi/commit/8b63702b04c18e8dd5eb9c76f2f2a9c91a94e885))
+
+
+### Bug Fixes
+
+* correct unpublished and stale semester banners ([a42d7c9](https://github.com/markbeep/vvzapi/commit/a42d7c993e6c26cbe887af1eef87c6537002093d))
+* **scraper:** do not crash on import when rescraping is enabled and the HTTP cache is empty ([8b63702](https://github.com/markbeep/vvzapi/commit/8b63702b04c18e8dd5eb9c76f2f2a9c91a94e885))
+* **scraper:** fix latest_semkez spider not accessing the correct url ([79ae7c0](https://github.com/markbeep/vvzapi/commit/79ae7c07e2227df392c02efc767087b4d4abb805))
+
+
+### Miscellaneous Chores
+
+* move jinjax template checker from tests/ to scripts/ ([65b5dca](https://github.com/markbeep/vvzapi/commit/65b5dcaf40d716af8a5d6c7a9205ea89e3fa9983))
+
+
+### Code Refactoring
+
+* restructure files into feature-oriented structure ([09bfbb9](https://github.com/markbeep/vvzapi/commit/09bfbb91a371e115cf4a6440b6b5f6d452523d85))
+
 ## [2.2.0](https://github.com/markbeep/vvzapi/compare/v2.1.0...v2.2.0) (2026-11-17)
 
 
