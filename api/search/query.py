@@ -57,6 +57,8 @@ MAX_SEMANTIC_PHRASES = 3
 
 # A bare term shaped like a course number (252-0027, 252-0027-00L) searches numbers.
 COURSE_NUMBER = re.compile(r"\d{3}-\d{4}(?:-\w{2,3})?")
+# A semester key given a full semester code (s>=2026S) filters by semkez.
+SEMKEZ = re.compile(r"\d{4}[SW]", re.IGNORECASE)
 
 mapping: dict[str, QueryKey] = {
     "t": "title",
@@ -195,6 +197,14 @@ def semantic_phrases(op: AND | OR) -> list[str]:
     return phrases
 
 
+def _resolve_key(key: str, value: str) -> QueryKey | None:
+    """The query key meant by `key`; a full semester code as value turns semester into semkez."""
+    key_mapped = _find_closest_operators(key)
+    if key_mapped == "semester" and SEMKEZ.fullmatch(value):
+        return "semkez"
+    return key_mapped
+
+
 def _find_closest_operators(key: str) -> QueryKey | None:
     """Best effort to try to figure out what key a user meant"""
     with tracer.start_as_current_span("find_closest_operators") as span:
@@ -253,7 +263,7 @@ def _negated_operator(op: Operator) -> Operator:
 def _parse_operator(item: ParsedType) -> FilterOperator | None:
     match item:
         case [str(key), ":", str(value)]:  # o:value
-            key_mapped = _find_closest_operators(key)
+            key_mapped = _resolve_key(key, value)
             if not key_mapped:
                 return None
             return FilterOperator(
@@ -262,7 +272,7 @@ def _parse_operator(item: ParsedType) -> FilterOperator | None:
                 value=value,
             )
         case ["-", str(key), ":", str(value)]:  # -o:value
-            key_mapped = _find_closest_operators(key)
+            key_mapped = _resolve_key(key, value)
             if not key_mapped:
                 return None
             return FilterOperator(
@@ -272,7 +282,7 @@ def _parse_operator(item: ParsedType) -> FilterOperator | None:
             )
         case [str(key), ("=" | "!=" | ">" | "<" | ">=" | "<=") as operator, str(value)]:
             # o=val, o!=val, o>val, o<val, ...
-            key_mapped = _find_closest_operators(key)
+            key_mapped = _resolve_key(key, value)
             if not key_mapped:
                 return None
             return FilterOperator(
@@ -287,7 +297,7 @@ def _parse_operator(item: ParsedType) -> FilterOperator | None:
             str(value),
         ]:
             # -o=val, -o!=val, -o>val, -o<val, ...
-            key_mapped = _find_closest_operators(key)
+            key_mapped = _resolve_key(key, value)
             if not key_mapped:
                 return None
             return FilterOperator(

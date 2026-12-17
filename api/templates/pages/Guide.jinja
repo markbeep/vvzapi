@@ -143,15 +143,17 @@
                             <td class="px-4 py-3">
                                 Semester type. Use <code>S</code>/<code>FS</code> for
                                 Summer/Spring or <code>W</code>/<code>HS</code> for
-                                Winter/Autumn.
+                                Winter/Autumn. Given a full semester like <code>2026S</code>, it
+                                works like <code>semkez</code> (e.g. <code>s&gt;=2026S</code>).
                             </td>
                         </tr>
                         <tr>
                             <td class="px-4 py-3 font-mono font-bold">semkez</td>
                             <td class="px-4 py-3 font-mono text-gray-500">—</td>
                             <td class="px-4 py-3">
-                                Exact semester in <code>YYYY[S/W]</code> form, e.g.
-                                <code>2025W</code>.
+                                Semester in <code>YYYY[S/W]</code> form, e.g.
+                                <code>2025W</code>. Supports comparison operators:
+                                <code>semkez&gt;=2026S</code> matches 2026S and every later semester.
                             </td>
                         </tr>
                         <tr>
