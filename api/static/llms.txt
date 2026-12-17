@@ -10,7 +10,7 @@ VVZ API is a search engine for ETH Zurich course catalogue (Vorlesungsverzeichni
 
 ## How Search Works
 
-- By default, any plain text is matched against **course titles** (both English and German), not descriptions. To match by meaning, use `semantic:` (see below).
+- By default, plain words match by **meaning** (title and description, English or German) and by **course title**; courses whose title contains every word rank first. Plain words in one AND group form one phrase; each `OR` operand is its own phrase. Quoted (`"Robot Learning"`) or negated (`-math`) words match titles only. If a query would need more than 3 phrases, plain words match titles only.
 - To filter on a specific field, use `key:value` syntax.
 - Multiple filters are combined with **logical AND** by default.
 - Use `OR` (case-insensitive) between terms for logical OR.
@@ -90,7 +90,7 @@ Each key also has short aliases for convenience.
 
 ## Semantic search
 
-`semantic:"phrase"` matches courses by meaning, using their title and description, in English or German. Results are sorted by relevance by default (closest first); without a `semantic:` or `similar:` term, relevance sorts by title.
+`semantic:"phrase"` matches courses by meaning, using their title and description, in English or German, plus courses whose title contains every word of the phrase. Plain words do the same by default. Results are sorted by relevance by default (closest first); without a `semantic:` or `similar:` term, relevance sorts by title.
 
 `similar:<unit id or course number>` (alias `sim:`) matches courses similar in content to that course, which is itself left out of the results. `-similar:` hides similar courses instead. Courses without a description can't be compared (HTTP 400). Up to 3 `semantic:`/`similar:` terms per query. The `/api/v1/unit/similar?ids=...&exclude=...` endpoint returns the recently offered courses most similar to several liked units at once, never including the `exclude`d ones.
 
