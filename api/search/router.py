@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from pyparsing import ParseException
-from sqlalchemy import true
+from sqlalchemy import exists, true
 from sqlalchemy.orm import aliased, load_only
 from sqlalchemy.sql.elements import BinaryExpression, ColumnElement
 from sqlmodel import (
@@ -208,6 +208,19 @@ def _semantic_best(vector: bytes):
         select(func.min(vector_distance(nearest, vector)))
         .where(col(nearest.model) == EMBEDDING_MODEL_ID)
         .scalar_subquery()
+    )
+
+
+def _title_words(phrase: str, unit: type[LearningUnit] = LearningUnit):
+    """Every word of `phrase` is in the German or English title (plain-word match)."""
+    return and_(
+        *(
+            or_(
+                func.coalesce(unit.title, "").contains(word),
+                func.coalesce(unit.title_english, "").contains(word),
+            )
+            for word in phrase.split()
+        )
     )
 
 
@@ -692,22 +705,16 @@ def _build_boolean_clause(
                         has_empty_semantic = True
                         filters_used.ops.append(filter_)
                         continue
-                    vector = vectors.get(phrase)
-                    title_match = or_(
-                        func.coalesce(LearningUnit.title, "").contains(phrase),
-                        func.coalesce(LearningUnit.title_english, "").contains(phrase),
-                    )
-                    if vector is not None:
+                    # Title matches always count, so meaning only adds results.
+                    clause = _title_words(phrase)
+                    if (vector := vectors.get(phrase)) is not None:
                         # number is NOT NULL in courseembedding, so NOT IN is safe
-                        # No vectors at all (best is NULL): title fallback.
                         clause = or_(
                             col(LearningUnit.number).in_(
                                 _semantic_match_numbers(vector)
                             ),
-                            and_(_semantic_best(vector).is_(None), title_match),
+                            clause,
                         )
-                    else:
-                        clause = title_match
                     if filter_.operator == Operator.ne:
                         clause = not_(clause)
                     booleans.append(clause)
@@ -948,16 +955,20 @@ async def match_filters(
         )
         relevance_order = None
         relevance_join = None
+        phrases: list[str] = []
         if order_by == "relevance":
-            relevance_vectors = [
-                vectors[p]
+            phrases = [
+                p
                 for p in dict.fromkeys(
                     f.value.strip()
                     for f in filters
                     if f.key == "semantic" and f.operator != Operator.ne
                 )
-                if p in vectors
-            ] + [similar[r].vector for r in positive_similar if r in similar]
+                if p
+            ]
+            relevance_vectors = [vectors[p] for p in phrases if p in vectors] + [
+                similar[r].vector for r in positive_similar if r in similar
+            ]
             if relevance_vectors:
                 # One distance sum per course number, materialized once per statement.
                 ce = aliased(CourseEmbedding)
@@ -986,6 +997,14 @@ async def match_filters(
                     latest_title.asc(),
                     col(LearningUnit.number).asc(),
                 ]
+                if phrases:
+                    # Any unit of the course with a title hit ranks it first.
+                    titled = aliased(LearningUnit)
+                    title_hit = exists().where(
+                        col(titled.number) == col(LearningUnit.number),
+                        or_(*(_title_words(p, titled) for p in phrases)),
+                    )
+                    number_order_clauses.insert(0, title_hit.desc())
             else:
                 number_order_clauses = [
                     latest_title.asc(),
@@ -1242,8 +1261,9 @@ async def match_filters(
 
 
 QUERY_DESCRIPTION = (
-    'VVZ search query, e.g. `y:2026 s:fs o:"computer science master"`. Plain text '
-    'matches course titles only; `semantic:"phrase"` matches by meaning. Syntax: https://vvzapi.ch/guide'
+    'VVZ search query, e.g. `y:2026 s:fs o:"computer science master"`. Plain words '
+    "match by meaning and by title (title matches first); quoted words match titles "
+    "only. Syntax: https://vvzapi.ch/guide"
 )
 ORDER_DESCRIPTION = "Sort direction: `asc` or `desc`."
 OFFSET_DESCRIPTION = (

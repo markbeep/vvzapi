@@ -184,6 +184,10 @@ class AND(LogicalOperator):
     pass
 
 
+def semantic_filter(phrase: str) -> FilterOperator:
+    return FilterOperator(key="semantic", operator=Operator.eq, value=phrase)
+
+
 def vector_terms(op: AND | OR) -> tuple[list[str], list[str]]:
     """Distinct non-empty `semantic:` phrases and `similar:` refs.
 
@@ -312,29 +316,55 @@ def _parse_operator(item: ParsedType) -> FilterOperator | None:
                 value=value,
             )
         case ["-", str(value)]:  # -val
-            return FilterOperator(
-                key="number" if COURSE_NUMBER.fullmatch(value) else "title",
-                operator=Operator.ne,
-                value=value,
-            )
+            return _plain_filter(value, Operator.ne)
         case [str(value)]:  # val
-            return FilterOperator(
-                key="number" if COURSE_NUMBER.fullmatch(value) else "title",
-                operator=Operator.eq,
-                value=value,
-            )
+            return _plain_filter(value, Operator.eq)
         case _:
             return None
 
 
-def _build_ops(parsed: ParsedType) -> AND | OR:
+def _is_quoted(value: str) -> bool:
+    return value[:1] in ('"', "`")
+
+
+def _plain_filter(value: str, operator: Operator) -> FilterOperator:
+    """Quoted plain terms skip the semantic default; course numbers search numbers."""
+    if _is_quoted(value):
+        value = value[1:-1]
+    key = "number" if COURSE_NUMBER.fullmatch(value) else "title"
+    return FilterOperator(key=key, operator=operator, value=value)
+
+
+def _mergeable_word(item: ParsedType | str) -> str | None:
+    """A positive, unquoted plain word that semantic search takes over by default."""
+    match item:
+        case [str(value)] if not _is_quoted(value) and not COURSE_NUMBER.fullmatch(
+            value
+        ):
+            return value
+        case _:
+            return None
+
+
+def _build_ops(parsed: ParsedType, merge: bool = True) -> AND | OR:
     with tracer.start_as_current_span("build_ops"):
         ops: list[FilterOperator | AND | OR] = []
         ored = "OR" in parsed or "or" in parsed
+        # AND groups merge their plain words into one phrase; OR operands stay apart.
+        words: list[str] = []
+        merged_at = 0
         for item in parsed:
             if isinstance(item, str) and (
                 item.lower() == "or" or item.lower() == "and"
             ):
+                continue
+            if merge and (word := _mergeable_word(item)):
+                if ored:
+                    ops.append(semantic_filter(word))
+                    continue
+                if not words:
+                    merged_at = len(ops)
+                words.append(word)
                 continue
             unparsed = _parse_operator(item)
             if unparsed:
@@ -342,7 +372,9 @@ def _build_ops(parsed: ParsedType) -> AND | OR:
             elif isinstance(item, str):
                 raise ParseException("", 0, f"Unknown or invalid search term: {item}")
             else:
-                ops.append(_build_ops(item))
+                ops.append(_build_ops(item, merge))
+        if words:
+            ops.insert(merged_at, semantic_filter(" ".join(words)))
         return OR(ops=ops) if ored else AND(ops=ops)
 
 
@@ -364,7 +396,13 @@ def _parse_query(query: str) -> ParsedType:
             | Literal("<")
         )
         operator_term = Group(Optional(Literal("-")) + key + operator + operand)
-        plain_term = Group(Optional(Literal("-")) + operand)
+        # plain terms keep their quotes so quoted text can stay a literal title match
+        plain_operand = (
+            QuotedString('"', unquote_results=False)
+            | QuotedString("`", unquote_results=False)
+            | unquoted
+        )
+        plain_term = Group(Optional(Literal("-")) + plain_operand)
 
         or_literal = Literal("OR") | Literal("or")
         and_literal = Literal("AND") | Literal("and")
@@ -389,6 +427,11 @@ def build_search_operators(query: str) -> AND | OR:
         span.set_attribute("query", query)
         parsed = _parse_query(query)
         result = _build_ops(parsed)
+        try:
+            vector_terms(result)
+        except ValueError:
+            # Too many phrases: plain words stay title matches; explicit ones still fail.
+            result = _build_ops(parsed, merge=False)
         span.set_attribute("operator_type", result.__class__.__name__)
         span.set_attribute("operator_count", len(result.ops))
         return result
