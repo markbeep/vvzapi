@@ -71,8 +71,8 @@ Each key also has short aliases for convenience.
 | lecturer             | l, i, instructor         | Matches lecturer name or surname. |
 | credits              | c, ects, mv              | Number of ECTS credits. Supports comparison operators. |
 | year                 | y                        | Academic year, e.g. 2024. Supports comparison operators. |
-| semester             | s                        | Semester type: S or FS for Spring/Summer, W or HS for Autumn/Winter. |
-| semkez               | —                        | Exact semester in `YYYY[S/W]` form, e.g. `2025W`. |
+| semester             | s                        | Semester type: S or FS for Spring/Summer, W or HS for Autumn/Winter. A full semester like `2026S` works like `semkez`, e.g. `s>=2026S`. |
+| semkez               | —                        | Semester in `YYYY[S/W]` form, e.g. `2025W`. Supports comparison operators: `semkez>=2026S` matches 2026S and later. |
 | examtype             | e                        | Type of examination, e.g. "Session Examination", "Graded Semester Performance". |
 | descriptions         | d                        | Searches all description fields (abstract, objectives, content, literature, comments, etc.) in both languages. |
 | descriptions_english | de                       | Searches description fields in English only. |

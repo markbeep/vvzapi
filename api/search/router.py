@@ -370,10 +370,21 @@ def _build_boolean_clause(op: AND | OR, vectors: Mapping[str, bytes]):
                         or semkez[4] not in {"S", "W"}
                     ):
                         raise ValueError(f"Invalid semkez: {filter_.value}")
-                    if filter_.operator == Operator.ne:
-                        clause = col(LearningUnit.semkez) != semkez
-                    else:
-                        clause = col(LearningUnit.semkez) == semkez
+                    # Semester codes sort chronologically as text: 2026S < 2026W < 2027S.
+                    column = col(LearningUnit.semkez)
+                    match filter_.operator:
+                        case Operator.eq:
+                            clause = column == semkez
+                        case Operator.ne:
+                            clause = column != semkez
+                        case Operator.gt:
+                            clause = column > semkez
+                        case Operator.lt:
+                            clause = column < semkez
+                        case Operator.ge:
+                            clause = column >= semkez
+                        case Operator.le:
+                            clause = column <= semkez
                     booleans.append(clause)
                     filters_used.ops.append(
                         FilterOperator(
