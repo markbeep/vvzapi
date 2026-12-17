@@ -21,8 +21,11 @@
                 </h2>
                 <div class="space-y-4 text-sm">
                     <p>
-                        By default, any text you type is searched against the course
-                        <strong>titles</strong>. To refine your search, you can use specific
+                        By default, the words you type match courses by <strong>meaning</strong>
+                        (title and description, English or German) and by <strong>title</strong>;
+                        courses whose title contains every word come first. Put words in double
+                        quotes to match titles only (e.g. <code class="kbd kbd-sm">"Robot Learning"</code>).
+                        To refine your search, you can use specific
                         <strong>keys</strong> followed by an <strong>operator</strong> and a
                         <strong>value</strong>.
                     </p>
@@ -239,7 +242,8 @@
                             <td class="px-4 py-3 font-mono text-gray-500"></td>
                             <td class="px-4 py-3">
                                 Matches courses by meaning, using their title and description, in
-                                English or German (e.g. <code>semantic:"climate policy"</code>). Up to 3
+                                English or German (e.g. <code>semantic:"climate policy"</code>). Plain
+                                words already do this by default. Up to 3
                                 <code>semantic</code>/<code>similar</code> terms per query. Results are sorted by relevance by default.
                             </td>
                         </tr>

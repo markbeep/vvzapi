@@ -197,7 +197,7 @@ async def search_units(
     query: Annotated[
         str,
         Field(
-            description='VVZ query, e.g. \'y:2026 s:fs o:"computer science master" o:"core course"\'. Plain text matches course titles only; use `semantic:"phrase"` to match descriptions by meaning. See the vvzapi://search-syntax resource.',
+            description='VVZ query, e.g. \'y:2026 s:fs o:"computer science master" o:"core course"\'. Plain words match by meaning and by title (title matches first); quote words to match titles only. See the vvzapi://search-syntax resource.',
         ),
     ],
     limit: Annotated[
@@ -215,7 +215,8 @@ async def search_units(
     ] = "desc",
 ) -> dict[str, JsonValue]:
     """Search ETH Zurich courses by title, number, lecturer, programme, department, credits, semester or rating.
-    Plain words match titles; use `semantic:"phrase"` to match by meaning in English or German, and
+    Plain words match by meaning (English or German) and by title, title matches first; quote words to
+    match titles only. Use `semantic:"phrase"` for an extra meaning phrase, and
     `similar:<unit id or course number>` (alias `sim:`) for courses similar in content to that one
     (up to 3 of these terms per query). `order_by="relevance"` (default) sorts closest first when the
     query has a semantic or similar term, else by title.
@@ -470,6 +471,6 @@ def search_syntax() -> str:
         return _SYNTAX_GUIDE.read_text(encoding="utf-8")
     except OSError:
         return (
-            "Search syntax guide unavailable. Plain text matches course titles (`semantic:phrase` matches by meaning, `similar:<unit id>` finds similar courses); use key:value "
+            "Search syntax guide unavailable. Plain words match by meaning and by title; quoted words match titles only (`similar:<unit id>` finds similar courses); use key:value "
             'filters such as y:2026, s:fs, o:"program name", lecturer:"surname", c>=10.'
         )
