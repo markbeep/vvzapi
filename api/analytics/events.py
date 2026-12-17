@@ -128,6 +128,7 @@ _CONTENT_KEYS: Final[frozenset[str]] = frozenset(
         "title",
         "title_german",
         "title_english",
+        "semantic",  # plain words parse to semantic by default
         "descriptions",
         "descriptions_german",
         "descriptions_english",
@@ -135,6 +136,11 @@ _CONTENT_KEYS: Final[frozenset[str]] = frozenset(
 )
 
 _BOOLEAN_PATTERN: Final[re.Pattern[str]] = re.compile(r"(^|\s)(or|and)(\s|$)")
+
+# An explicit `semantic:` term; plain words also parse to `semantic`, so check the raw query.
+_SEMANTIC_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"(^|[\s(])-?semantic\s*(!=|=|:)"
+)
 
 # A "fielded" term looks like `y:2026`, `c=2`, `credits>=5`, ...
 _OPERATOR_PATTERN: Final[re.Pattern[str]] = re.compile(r"[a-z_]+\s*(!=|>=|<=|=|>|<|:)")
@@ -227,7 +233,7 @@ def client_ip(request: Request) -> str:
 def categorize_query(raw_query: str, filter_keys: set[str]) -> QueryType:
     """Bucket a raw query string into a small, stable set of shapes.
 
-    Note that a bare word such as `dynamics` is turned into an implicit `title`
+    Note that a bare word such as `dynamics` is turned into an implicit `semantic`
     filter by the parser, so the shape is decided on the raw query string; the
     parsed `filter_keys` only separate explicit content filters from attribute
     filters.
@@ -235,9 +241,9 @@ def categorize_query(raw_query: str, filter_keys: set[str]) -> QueryType:
     stripped = raw_query.strip()
     if not stripped:
         return "empty"
-    if "semantic" in filter_keys:
-        return "semantic"
     lowered = stripped.lower()
+    if _SEMANTIC_PATTERN.search(lowered):
+        return "semantic"
     if _BOOLEAN_PATTERN.search(lowered):
         return "boolean"
     if not _OPERATOR_PATTERN.search(lowered):
