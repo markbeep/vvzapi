@@ -1,5 +1,35 @@
 # Changelog
 
+## [2.4.0](https://github.com/markbeep/vvzapi/compare/v2.3.0...v2.4.0) (2026-12-17)
+
+
+### Features
+
+* add dept alias for department ([63eb695](https://github.com/markbeep/vvzapi/commit/63eb695513f09020cc73570dc080281c19592ae9))
+* add similar courses filter (similar:), tab on unit pages, and API endpoint ([034cfc0](https://github.com/markbeep/vvzapi/commit/034cfc068090666baf8b5aff0ed86eaf65974c05))
+* compare semesters, e.g. s&gt;=2026S or semkez&lt;2025W ([ab792ec](https://github.com/markbeep/vvzapi/commit/ab792ecc052c2a68534ec71e99304934b8ad4df9))
+* link to /new on failed section searches ([3650489](https://github.com/markbeep/vvzapi/commit/3650489a1809da8b5183d72f56a1a3c08c15c969))
+* search course numbers typed as plain text ([ed79657](https://github.com/markbeep/vvzapi/commit/ed7965778f898028edea81f81dc294c162fde078))
+* search plain words by meaning by default ([bde4c1e](https://github.com/markbeep/vvzapi/commit/bde4c1e1596d0e0868fcf87063336cbe7cf8a128))
+
+
+### Bug Fixes
+
+* count only explicit semantic: terms as semantic searches ([2922d60](https://github.com/markbeep/vvzapi/commit/2922d606ab176a43db52595219d69924ca79e0aa))
+* let timed-out query embeddings finish in the background ([5d6437b](https://github.com/markbeep/vvzapi/commit/5d6437b214bd7b2236787b2fba2ebf420a6378f9))
+* store course numbers uppercase ([6ec0084](https://github.com/markbeep/vvzapi/commit/6ec008486c8b55686de09f3ca216f9655d12b612))
+* support negated number filter ([348ca3c](https://github.com/markbeep/vvzapi/commit/348ca3ce2b143778c9edd41ae2feb06b7406ec07))
+
+
+### Performance Improvements
+
+* remove search preloading while typing ([7771c42](https://github.com/markbeep/vvzapi/commit/7771c42bf5d0aa5bdd6df96d4ae8f7de161dffaf))
+
+
+### Documentation
+
+* describe semantic search as the default ([6cd8917](https://github.com/markbeep/vvzapi/commit/6cd8917c3b2cf7426a0e9c4a7b2045a7f2bd70f4))
+
 ## [2.3.0](https://github.com/markbeep/vvzapi/compare/v2.2.0...v2.3.0) (2026-12-16)
 
 
