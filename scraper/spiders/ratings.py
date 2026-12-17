@@ -48,7 +48,7 @@ class RatingsSpider(KeywordLoggerSpider):
 
         for rating in ratings:
             yield Rating(
-                course_number=rating.CourseNumber,
+                course_number=rating.CourseNumber.upper(),
                 recommended=rating.Recommended,
                 engaging=rating.Engaging,
                 difficulty=rating.Difficulty,

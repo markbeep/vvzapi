@@ -304,7 +304,7 @@ class UnitsSpider(KeywordLoggerSpider):
                     ids.remove(id)
                 return
             number = number.group(0)
-            number = number.replace("\xa0", " ").strip()
+            number = number.replace("\xa0", " ").strip().upper()
             title = cast(str, rows[0].css("::text")[1].get())
             title = title.strip() if title else None
             lang = "en" if "lang=en" in url else "de"
@@ -804,7 +804,7 @@ class UnitsSpider(KeywordLoggerSpider):
         number = number_sel.re_first(RE_NUMBER)
         course_type = None
         if number:
-            number = number.replace("\xa0", " ")
+            number = number.replace("\xa0", " ").upper()
             try:
                 course_type = CourseTypeEnum[number[-1]]
             except KeyError:
@@ -903,7 +903,7 @@ class UnitsSpider(KeywordLoggerSpider):
 
         course_number: str | None = rows.re_first(RE_NUMBER)
         if course_number:
-            course_number = course_number.replace("\xa0", " ").strip()
+            course_number = course_number.replace("\xa0", " ").strip().upper()
         signup_end: str | None = None
 
         for r in rows:
