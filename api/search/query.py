@@ -75,6 +75,7 @@ mapping: dict[str, QueryKey] = {
     "dg": "descriptions_german",
     "de": "descriptions_english",
     "dep": "department",
+    "dept": "department",
     "lvl": "level",
     "lev": "level",
     "lang": "language",
