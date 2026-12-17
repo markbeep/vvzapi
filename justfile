@@ -44,7 +44,7 @@ upgrade-deps:
     uv sync
 
 test_jinja:
-    uv run scripts/check_jinjax.py api/templates/ -g content url_for catalog version -f trim_float urlquote
+    uv run scripts/check_jinjax.py api/templates/ -g content url_for catalog version -f trim_float urlquote strip_section_filters
 
 test: test_jinja
     uv run basedpyright

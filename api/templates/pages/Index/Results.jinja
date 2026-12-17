@@ -139,3 +139,10 @@
         </p>
     </div>
 {% endif %}
+
+{% if (error or not results.total) and query|strip_section_filters != query %}
+    <p class="text-xs text-center text-gray-500 mt-2">
+        Section or department names need to match exactly.
+        <a class="link" href="/new?q={{ query|strip_section_filters|urlquote }}">Pick them from a list instead</a>.
+    </p>
+{% endif %}
