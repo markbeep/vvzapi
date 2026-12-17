@@ -6,7 +6,8 @@ const queries = [
   'dept:infk o:"interfocus"',
   "lecturer:krause",
   'y=2026 s:fs o:minor o:"computer vision"',
-  'sim:"robots that learn from demonstration" y=2026',
+  'semantic:"robots that learn from demonstration" y=2026',
+  "similar:263-4640-00L y=2026",
 ];
 
 let inactivityTimer = null;

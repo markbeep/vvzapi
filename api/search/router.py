@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from pyparsing import ParseException
-from sqlalchemy import Float, true
+from sqlalchemy import true
 from sqlalchemy.orm import aliased, load_only
 from sqlalchemy.sql.elements import BinaryExpression, ColumnElement
 from sqlmodel import (
@@ -72,9 +72,15 @@ from api.search.query import (
     Operator,
     OrderKey,
     build_search_operators,
-    semantic_phrases,
+    vector_terms,
 )
 from api.search.schemas import GroupedLearningUnits, SearchResponse
+from api.search.similar import (
+    CourseVector,
+    resolve_similar,
+    similar_courses,
+    vector_distance,
+)
 
 router = APIRouter(prefix="/search", tags=["Search"])
 
@@ -196,14 +202,10 @@ def _compact_load_option():
     return load_only(*_COMPACT_LOAD_ATTRIBUTES)  # pyright: ignore[reportArgumentType]
 
 
-def _semantic_distance(ce: type[CourseEmbedding], vector: bytes):
-    return func.vec_distance_cosine(col(ce.vector), vector, type_=Float[float]())
-
-
 def _semantic_best(vector: bytes):
     nearest = aliased(CourseEmbedding)
     return (
-        select(func.min(_semantic_distance(nearest, vector)))
+        select(func.min(vector_distance(nearest, vector)))
         .where(col(nearest.model) == EMBEDDING_MODEL_ID)
         .scalar_subquery()
     )
@@ -229,13 +231,17 @@ def _semantic_match_numbers(vector: bytes) -> SelectOfScalar[str]:
         select(col(ce.number))
         .where(
             col(ce.model) == EMBEDDING_MODEL_ID,
-            _semantic_distance(ce, vector) < cutoff,
+            vector_distance(ce, vector) < cutoff,
         )
         .correlate(None)
     )
 
 
-def _build_boolean_clause(op: AND | OR, vectors: Mapping[str, bytes]):
+def _build_boolean_clause(
+    op: AND | OR,
+    vectors: Mapping[str, bytes],
+    similar_vectors: Mapping[str, CourseVector],
+):
     with tracer.start_as_current_span("build_boolean_clause") as span:
         booleans: list[BinaryExpression[bool] | ColumnElement[bool]] = []
         filters_used = OR(ops=[]) if isinstance(op, OR) else AND(ops=[])
@@ -245,7 +251,9 @@ def _build_boolean_clause(op: AND | OR, vectors: Mapping[str, bytes]):
         not_offered_in_names: set[str] = set()
         for filter_ in op.ops:
             if isinstance(filter_, (AND, OR)):
-                clause, used_filters = _build_boolean_clause(filter_, vectors)
+                clause, used_filters = _build_boolean_clause(
+                    filter_, vectors, similar_vectors
+                )
                 booleans.append(clause)
                 filters_used.ops.append(used_filters)
                 continue
@@ -704,6 +712,16 @@ def _build_boolean_clause(op: AND | OR, vectors: Mapping[str, bytes]):
                         clause = not_(clause)
                     booleans.append(clause)
                     filters_used.ops.append(filter_)
+                case "similar":
+                    ref = similar_vectors.get(filter_.value.strip())
+                    if ref is None:
+                        raise ValueError("similar: needs a unit id or course number")
+                    matches = similar_courses(ref.vector).subquery()
+                    clause = col(LearningUnit.number).in_(select(matches.c.number))
+                    if filter_.operator == Operator.ne:
+                        clause = not_(clause)
+                    booleans.append(clause)
+                    filters_used.ops.append(filter_)
 
         # matches all filters
         if offered_in_names:
@@ -754,6 +772,7 @@ async def match_filters(
     descending: bool = True,
     result_view: SearchResultView = SearchResultView.full,
     query_vectors: Mapping[str, bytes] | None = None,
+    similar_vectors: Mapping[str, CourseVector] | None = None,
 ) -> SearchMatch:
     with tracer.start_as_current_span("match_filters") as span:
         span.set_attribute("offset", offset)
@@ -763,6 +782,14 @@ async def match_filters(
         span.set_attribute("result_view", result_view.value)
 
         vectors = query_vectors or {}
+        similar = similar_vectors or {}
+        positive_similar = list(
+            dict.fromkeys(
+                f.value.strip()
+                for f in filters
+                if f.key == "similar" and f.operator != Operator.ne
+            )
+        )
 
         # query to perform the initial filtering
         query = select(
@@ -844,7 +871,11 @@ async def match_filters(
         ###################
         # Build the query #
         ###################
-        clause, filters_used = _build_boolean_clause(filters, vectors)
+        clause, filters_used = _build_boolean_clause(filters, vectors, similar)
+        # The courses asked about are distance 0 to themselves and match each other's
+        # terms (similar:A | similar:B), so they never show up as results.
+        if sources := {similar[r].number for r in positive_similar if r in similar}:
+            clause = and_(clause, col(LearningUnit.number).not_in(sources))
 
         # we consider units with missing numbers a fluke anyway
         query = query.where(clause, col(LearningUnit.number).is_not(None))
@@ -890,6 +921,7 @@ async def match_filters(
                 | "restricted"
                 | "primary_target_group"
                 | "semantic"
+                | "similar"
                 | "relevance"
             ):
                 pass
@@ -925,13 +957,13 @@ async def match_filters(
                     if f.key == "semantic" and f.operator != Operator.ne
                 )
                 if p in vectors
-            ]
+            ] + [similar[r].vector for r in positive_similar if r in similar]
             if relevance_vectors:
                 # One distance sum per course number, materialized once per statement.
                 ce = aliased(CourseEmbedding)
-                total = _semantic_distance(ce, relevance_vectors[0])
+                total = vector_distance(ce, relevance_vectors[0])
                 for vector in relevance_vectors[1:]:
-                    total = total + _semantic_distance(ce, vector)
+                    total = total + vector_distance(ce, vector)
                 relevance = (
                     select(col(ce.number), total.label("distance"))
                     .where(col(ce.model) == EMBEDDING_MODEL_ID)
@@ -1533,7 +1565,7 @@ async def run_search(
                     )
 
             try:
-                phrases = semantic_phrases(search_operators)
+                phrases, similar_refs = vector_terms(search_operators)
             except ValueError as exc:
                 raise HTTPException(
                     status_code=HTTP_400_BAD_REQUEST, detail=str(exc)
@@ -1542,6 +1574,18 @@ async def run_search(
             if phrases:
                 with observe_stage("embed"):
                     query_vectors = await embed_queries(phrases)
+            similar_vectors: dict[str, CourseVector] = {}
+            if similar_refs:
+                with observe_stage("similar"):
+                    async with AsyncSession(aengine) as session:
+                        try:
+                            similar_vectors = await resolve_similar(
+                                session, similar_refs
+                            )
+                        except ValueError as exc:
+                            raise HTTPException(
+                                status_code=HTTP_400_BAD_REQUEST, detail=str(exc)
+                            ) from exc
 
             # default to desc
             descending = not order.startswith("asc")
@@ -1556,6 +1600,7 @@ async def run_search(
                     descending=descending,
                     result_view=result_view,
                     query_vectors=query_vectors,
+                    similar_vectors=similar_vectors,
                 )
                 count = matched.count
                 filters_used = matched.filters_used

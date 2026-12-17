@@ -1,11 +1,13 @@
 from collections.abc import Sequence
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from opentelemetry import trace
+from pydantic import BaseModel
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
-from starlette.status import HTTP_404_NOT_FOUND
+from starlette.status import HTTP_400_BAD_REQUEST, HTTP_404_NOT_FOUND
 
 from api.catalog.models import (
     Department,
@@ -17,13 +19,89 @@ from api.catalog.models import (
     UnitSectionLink,
 )
 from api.catalog.sections import get_parent_from_unit
+from api.catalog.semkez import current_semkez, previous_semkez
 from api.core.db import aget_session
 from api.core.pydantic_type import Int64, Nullable
 from api.search.filters import VVZFilters, build_vvz_filter
+from api.search.similar import mean_vector, resolve_similar, similar_courses
 
 tracer = trace.get_tracer(__name__)
 
 router = APIRouter(prefix="/unit", tags=["Learning Units"])
+
+
+class SimilarUnit(BaseModel):
+    unit_id: int
+    """Newest learning unit of the course."""
+    number: str
+    distance: float
+    """Cosine distance to the given units' mean vector; smaller is more similar."""
+
+
+@router.get(
+    "/similar",
+    response_model=Sequence[SimilarUnit],
+    responses={400: {"description": "Unknown unit or unit without a description"}},
+    description="Courses offered in the current or previous semester (or later) that are "
+    + "most similar in content to the given learning units, closest first. One entry per "
+    + "course number, never including the given courses.",
+)
+async def get_similar_units(
+    session: Annotated[AsyncSession, Depends(aget_session, scope="function")],
+    ids: Annotated[
+        list[Int64],
+        Query(min_length=1, max_length=20, description="Learning unit ids you liked"),
+    ],
+    exclude: Annotated[
+        Sequence[Int64],
+        Query(
+            max_length=20,
+            description="Learning unit ids whose courses are never returned, e.g. ones "
+            + "already taken. Unknown ids are ignored.",
+        ),
+    ] = (),
+    limit: Annotated[Int64, Query(gt=0, le=100)] = 20,
+    offset: Annotated[Int64, Query(ge=0)] = 0,
+) -> Sequence[SimilarUnit]:
+    with tracer.start_as_current_span("get_similar_units") as span:
+        span.set_attribute("ids", [str(i) for i in ids])
+        span.set_attribute("exclude_count", len(exclude))
+        try:
+            refs = await resolve_similar(session, [str(i) for i in ids])
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=HTTP_400_BAD_REQUEST, detail=str(exc)
+            ) from exc
+        excluded = {ref.number for ref in refs.values()}
+        if exclude:
+            exclude_query = select(LearningUnit.number).where(
+                col(LearningUnit.id).in_(exclude)
+            )
+            exclude_numbers = (await session.exec(exclude_query)).all()
+            excluded.update(n for n in exclude_numbers if n is not None)
+
+        vector = mean_vector([ref.vector for ref in refs.values()])
+        since = previous_semkez(current_semkez(date.today()))
+        similar_query = similar_courses(vector, exclude=excluded, since=since)
+        rows = (await session.exec(similar_query.limit(limit).offset(offset))).all()
+
+        units_query = (
+            select(col(LearningUnit.number), col(LearningUnit.id))
+            .where(col(LearningUnit.number).in_([number for number, _ in rows]))
+            .order_by(col(LearningUnit.semkez))
+        )
+        units = (await session.exec(units_query)).all()
+        # Ordered by semester, so each number ends up with its newest unit.
+        newest: dict[str, int] = {}
+        for number, unit_id in units:
+            if number is not None:
+                newest[number] = unit_id
+        span.set_attribute("result_count", len(rows))
+        return [
+            SimilarUnit(unit_id=newest[number], number=number, distance=distance)
+            for number, distance in rows
+            if number in newest
+        ]
 
 
 @router.get(

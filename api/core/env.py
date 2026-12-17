@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     semantic_distance_floor: float = 0.60
     semantic_distance_margin: float = 0.08
     semantic_distance_cap: float = 0.80
+    similar_distance_cutoff: float = 0.45
+    """Fixed cosine-distance cutoff for `similar:` and similar-courses lookups."""
 
     flag_webhook: str | None = None
     """Endpoint to send webhooks to if a unit is flagged"""

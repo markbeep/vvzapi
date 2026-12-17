@@ -38,6 +38,10 @@ alias tw := tailwind
 tailwind:
     tailwindcss -i api/static/tw.css -o api/static/globals.css --watch
 
+install_daisy:
+    curl -sLo api/static/daisyui.mjs https://github.com/saadeghi/daisyui/releases/latest/download/daisyui.mjs
+    curl -sLo api/static/daisyui-theme.mjs https://github.com/saadeghi/daisyui/releases/latest/download/daisyui-theme.mjs
+
 # update all uv packages
 upgrade-deps:
     uv lock --upgrade

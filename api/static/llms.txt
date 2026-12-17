@@ -85,11 +85,14 @@ Each key also has short aliases for convenience.
 | language             | lang                     | The language the course is taught in. |
 | offered              | off, o                   | Matches against the section path the course is offered in. See detailed explanation below. |
 | coursereview         | cr                       | Filters by combined average rating on CourseReview (0.0–5.0). Supports comparison operators. |
-| semantic             | sim                      | Matches by meaning (title and description), e.g. `semantic:"climate policy"`. See "Semantic search" below. |
+| semantic             |                          | Matches by meaning (title and description), e.g. `semantic:"climate policy"`. See "Semantic search" below. |
+| similar              | sim                      | Courses similar in content to a unit id or course number, e.g. `similar:263-4640-00L`. See "Semantic search" below. |
 
 ## Semantic search
 
-`semantic:"phrase"` (alias `sim:`) matches courses by meaning, using their title and description, in English or German. Up to 3 per query. Results are sorted by relevance by default (closest first); without a `semantic:` term, relevance sorts by title.
+`semantic:"phrase"` matches courses by meaning, using their title and description, in English or German. Results are sorted by relevance by default (closest first); without a `semantic:` or `similar:` term, relevance sorts by title.
+
+`similar:<unit id or course number>` (alias `sim:`) matches courses similar in content to that course, which is itself left out of the results. `-similar:` hides similar courses instead. Courses without a description can't be compared (HTTP 400). Up to 3 `semantic:`/`similar:` terms per query. The `/api/v1/unit/similar?ids=...&exclude=...` endpoint returns the recently offered courses most similar to several liked units at once, never including the `exclude`d ones.
 
 ## Semesters at ETH
 
@@ -219,7 +222,12 @@ dep:architecture lang:deutsch
 
 ### Find courses similar in meaning to a phrase
 ```
-sim:"robots that learn from demonstration" y=2026
+semantic:"robots that learn from demonstration" y=2026
+```
+
+### Find courses similar to one you liked
+```
+similar:263-4640-00L y=2026
 ```
 
 ## Tips for LLM Agents

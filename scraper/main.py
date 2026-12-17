@@ -16,7 +16,7 @@ from api.core.db import engine, get_session
 from api.core.env import Settings as APISettings
 from api.core.logs import quiet_httpx_request_logs
 from scraper.analytics import record_scrape_run
-from scraper.embeddings import update_course_embeddings
+from scraper.embeddings import update_course_embeddings, update_similar_courses
 from scraper.env import Settings as ScraperSettings
 from scraper.spiders.lecturers import LecturersSpider
 from scraper.spiders.ratings import RatingsSpider
@@ -79,6 +79,18 @@ def update_embeddings():
     logger.info(f"Embedded {n} courses")
 
 
+def update_similar():
+    # Reads stored vectors only, so it runs without EMBEDDING_URL; never fails the scrape.
+    logger.info("Updating similar courses")
+    try:
+        with next(get_session()) as session:
+            n = update_similar_courses(session)
+    except Exception:
+        logger.exception("Updating similar courses failed")
+        return
+    logger.info(f"Stored {n} similar courses")
+
+
 def export_database():
     export_path = APISettings().export_path
     logger.info(f"Exporting course-related tables into {export_path}")
@@ -119,5 +131,6 @@ if __name__ == "__main__":
     record_scrape_run()
     update_materialized_view()
     update_embeddings()
+    update_similar()
     export_database()
     vacuum()

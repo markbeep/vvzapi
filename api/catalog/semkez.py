@@ -27,3 +27,9 @@ def is_stale(unit_semkez: str, semkezs: Iterable[str], today: date) -> bool:
     own = semkez_to_comparable(unit_semkez)
     current = semkez_to_comparable(current_semkez(today))
     return any(own < semkez_to_comparable(s) <= current for s in semkezs)
+
+
+def previous_semkez(semkez: str) -> str:
+    """Semester before `semkez`: 2026W -> 2026S, 2026S -> 2025W."""
+    year, season = int(semkez[:4]), semkez[4]
+    return f"{year}S" if season == "W" else f"{year - 1}W"

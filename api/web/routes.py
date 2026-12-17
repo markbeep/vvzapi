@@ -31,11 +31,17 @@ from api.catalog.models import (
     Rating,
     Section,
     SectionPathView,
+    SimilarCourse,
     UnitExaminerLink,
     UnitLecturerLink,
 )
 from api.catalog.sections import get_parent_from_unit
-from api.catalog.semkez import is_stale, semkez_to_comparable
+from api.catalog.semkez import (
+    current_semkez,
+    is_stale,
+    previous_semkez,
+    semkez_to_comparable,
+)
 from api.core.db import aget_meta_session, aget_session
 from api.core.env import Settings
 from api.routers.v1.units import get_unit
@@ -399,6 +405,41 @@ async def unit_detail(
                 rating = await session.get(Rating, unit.number)
                 average_rating = rating.average() if rating else "n/a"
 
+        with tracer.start_as_current_span("similar") as similar_span:
+            similar: list[tuple[int, str, str]] = []  # unit id, number, title
+            if unit.number:
+                ranked_query = (
+                    select(SimilarCourse.similar_number)
+                    .where(SimilarCourse.number == unit.number)
+                    .order_by(col(SimilarCourse.rank))
+                )
+                ranked = (await session.exec(ranked_query)).all()
+
+                units_query = (
+                    select(
+                        col(LearningUnit.id),
+                        col(LearningUnit.number),
+                        col(LearningUnit.title_english),
+                        col(LearningUnit.title),
+                    )
+                    .where(col(LearningUnit.number).in_(ranked))
+                    .order_by(col(LearningUnit.semkez))
+                )
+                units = (await session.exec(units_query)).all()
+                # Ordered by semester, so each number ends up with its newest unit.
+                newest: dict[str, tuple[int, str]] = {}
+                for similar_id, number, title_english, title in units:
+                    if number is not None:
+                        newest[number] = (similar_id, title_english or title or number)
+
+                for number in ranked:
+                    if number in newest:
+                        similar_id, similar_title = newest[number]
+                        similar.append((similar_id, number, similar_title))
+            similar_span.set_attribute("similar_count", len(similar))
+        since = previous_semkez(current_semkez(date.today()))
+        similar_query = f"similar:{unit.id} semkez>={since}"
+
         links = {
             str(request.url_for("unit_detail", unit_id=newest_unit_id)): "canonical"
         }
@@ -425,6 +466,8 @@ async def unit_detail(
             links=links,
             flagged=flagged is not None,
             is_unpublished=is_unpublished,
+            similar=similar,
+            similar_query=similar_query,
         )
 
 
