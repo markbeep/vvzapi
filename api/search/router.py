@@ -275,6 +275,8 @@ def _build_boolean_clause(op: AND | OR, vectors: Mapping[str, bytes]):
                     filters_used.ops.append(filter_)
                 case "number":
                     clause = col(LearningUnit.number).contains(filter_.value)
+                    if filter_.operator == Operator.ne:
+                        clause = not_(clause)
                     booleans.append(clause)
                     filters_used.ops.append(filter_)
                 case "credits":
