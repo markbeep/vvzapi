@@ -1,3 +1,4 @@
+import re
 from collections.abc import Generator, Sequence
 from enum import Enum
 from typing import Literal as TLiteral
@@ -53,6 +54,9 @@ QueryKey = TLiteral[
 OrderKey = TLiteral[QueryKey, "relevance"]
 
 MAX_SEMANTIC_PHRASES = 3
+
+# A bare term shaped like a course number (252-0027, 252-0027-00L) searches numbers.
+COURSE_NUMBER = re.compile(r"\d{3}-\d{4}(?:-\w{2,3})?")
 
 mapping: dict[str, QueryKey] = {
     "t": "title",
@@ -292,13 +296,13 @@ def _parse_operator(item: ParsedType) -> FilterOperator | None:
             )
         case ["-", str(value)]:  # -val
             return FilterOperator(
-                key="title",
+                key="number" if COURSE_NUMBER.fullmatch(value) else "title",
                 operator=Operator.ne,
                 value=value,
             )
         case [str(value)]:  # val
             return FilterOperator(
-                key="title",
+                key="number" if COURSE_NUMBER.fullmatch(value) else "title",
                 operator=Operator.eq,
                 value=value,
             )
