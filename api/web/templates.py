@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -44,11 +45,25 @@ def urlquote(value: object) -> str:
     return quote(str(value), safe="!~*'()")
 
 
+# o:/offered/dep/dept/department terms, quoted or bare (the parser prefix-matches keys).
+_SECTION_TERM = re.compile(
+    r'(?<!\w)-?(?:o|off\w*|dep\w*)(?:!=|[:=])\s?(?:"[^"]*"|`[^`]*`|[^\s()]+)',
+    re.IGNORECASE,
+)
+
+
+def strip_section_filters(query: str) -> str:
+    """The query without section/department terms, for handing off to the /new pickers."""
+    stripped = _SECTION_TERM.sub(" ", query)
+    return " ".join(re.sub(r"\(\s*\)", " ", stripped).split())
+
+
 # jinja2 infers the filter/global maps from their specific default values, so assigning
 # custom callables of different signatures reports a false positive.
 templates.env.filters["pluralize"] = pluralize_dj
 templates.env.filters["trim_float"] = trim_float  # pyright: ignore[reportArgumentType]
 templates.env.filters["urlquote"] = urlquote
+templates.env.filters["strip_section_filters"] = strip_section_filters
 templates.env.globals["version"] = get_api_version()  # pyright: ignore[reportArgumentType]
 
 
