@@ -23,6 +23,9 @@ CACHE_SIZE: Final = 1024
 _cache: OrderedDict[str, bytes] = OrderedDict()
 _client: httpx.AsyncClient | None = None
 _warned_disabled = False
+# A timed-out query request left running: cancelling it would also cancel the server's
+# cold model load, so no search could ever load the model.
+_background: asyncio.Task[None] | None = None
 
 
 def get_query_client() -> httpx.AsyncClient:
@@ -93,6 +96,26 @@ def embed_documents(texts: list[str]) -> list[bytes]:
         raise EmbeddingError(str(e)) from e
 
 
+async def _fetch_into_cache(url: str, model: str, misses: list[str]) -> None:
+    r = await get_query_client().post(
+        f"{url.rstrip('/')}/api/embed",
+        json={
+            "model": model,
+            "input": [QUERY_PROMPT + k[:MAX_TEXT_CHARS] for k in misses],
+        },
+    )
+    r.raise_for_status()
+    for k, v in zip(misses, _parse(r, len(misses))):
+        _cache[k] = v
+        if len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
+
+
+def _log_background(task: asyncio.Task[None]) -> None:
+    if not task.cancelled() and (e := task.exception()):
+        logger.warning("background query embedding failed: %r", e)
+
+
 async def embed_queries(phrases: Sequence[str]) -> dict[str, bytes]:
     settings = Settings()
     if not settings.embedding_url:
@@ -107,19 +130,21 @@ async def embed_queries(phrases: Sequence[str]) -> dict[str, bytes]:
     keys = list(dict.fromkeys(p.strip() for p in phrases))
     misses = [k for k in keys if k not in _cache]
     if misses:
+        task = asyncio.ensure_future(
+            _fetch_into_cache(settings.embedding_url, settings.embedding_model, misses)
+        )
         try:
             # One total deadline; httpx timeouts apply per connect/write/read phase.
             async with asyncio.timeout(settings.embedding_timeout_ms / 1000):
-                r = await get_query_client().post(
-                    f"{settings.embedding_url.rstrip('/')}/api/embed",
-                    json={
-                        "model": settings.embedding_model,
-                        "input": [QUERY_PROMPT + k[:MAX_TEXT_CHARS] for k in misses],
-                    },
-                )
-            r.raise_for_status()
-            vecs = _parse(r, len(misses))
+                await asyncio.shield(task)
         except TimeoutError, httpx.TimeoutException:
+            global _background
+            if not task.done():
+                if _background is None or _background.done():
+                    _background = task  # finishes later and fills the cache
+                    task.add_done_callback(_log_background)
+                else:
+                    task.cancel()  # at most one request in the background
             logger.warning("query embedding timed out, using title fallback")
             SEMANTIC_FALLBACKS.labels("timeout").inc()
         except (
@@ -136,11 +161,6 @@ async def embed_queries(phrases: Sequence[str]) -> dict[str, bytes]:
                 _client = None  # bound to a dead event loop; recreate next call
             logger.warning("query embedding failed, using title fallback: %r", e)
             SEMANTIC_FALLBACKS.labels("error").inc()
-        else:
-            for k, v in zip(misses, vecs):
-                _cache[k] = v
-                if len(_cache) > CACHE_SIZE:
-                    _cache.popitem(last=False)
     out: dict[str, bytes] = {}
     for k in keys:
         if k in _cache:
