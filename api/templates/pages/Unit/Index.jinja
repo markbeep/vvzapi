@@ -13,6 +13,8 @@
     links: dict[str, str] = {}, # href:rel mapping
     flagged: bool = False,
     is_unpublished: bool,
+    similar: Sequence[tuple[int, str, str]] = [],
+    similar_query: str = "",
 #}
 
 {% set main_title = unit.title_english if unit.title_english else unit.title %}
@@ -407,6 +409,25 @@
                                     </div>
                                 {% endif %}
                             </dl>
+                        </div>
+                    </section>
+                {% endif %}
+
+                {% if similar %}
+                    <section class="card bg-base-100 shadow-sm text-sm">
+                        <div class="card-body p-5">
+                            <h3 class="font-bold text-base-content border-b border-base-200 pb-2 mb-3">Similar Courses</h3>
+                            <ul class="space-y-2">
+                                {% for similar_id, similar_number, similar_title in similar %}
+                                    <li>
+                                        <a href="{{ url_for("unit_detail", unit_id=similar_id) }}"
+                                           class="font-medium text-base-content hover:underline">{{ similar_title }}</a>
+                                        <span class="block text-xs font-mono text-base-content/50">{{ similar_number }}</span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                            <a href="/?q={{ similar_query|urlquote }}"
+                               class="btn btn-sm btn-ghost mt-2 self-start">Show more</a>
                         </div>
                     </section>
                 {% endif %}

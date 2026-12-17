@@ -36,6 +36,7 @@ QueryKey = TLiteral[
     "semester",
     "semkez",
     "semantic",
+    "similar",
     "lecturer",
     "descriptions",
     "descriptions_german",
@@ -53,7 +54,7 @@ QueryKey = TLiteral[
 
 OrderKey = TLiteral[QueryKey, "relevance"]
 
-MAX_SEMANTIC_PHRASES = 3
+MAX_VECTOR_TERMS = 3
 
 # A bare term shaped like a course number (252-0027, 252-0027-00L) searches numbers.
 COURSE_NUMBER = re.compile(r"\d{3}-\d{4}(?:-\w{2,3})?")
@@ -91,7 +92,7 @@ mapping: dict[str, QueryKey] = {
     "ptg": "primary_target_group",
     "target": "primary_target_group",
     "target_group": "primary_target_group",
-    "sim": "semantic",
+    "sim": "similar",
 }
 
 
@@ -183,18 +184,23 @@ class AND(LogicalOperator):
     pass
 
 
-def semantic_phrases(op: AND | OR) -> list[str]:
-    """Distinct non-empty semantic phrases; ValueError (HTTP 400) above the limit."""
-    phrases: list[str] = []
+def vector_terms(op: AND | OR) -> tuple[list[str], list[str]]:
+    """Distinct non-empty `semantic:` phrases and `similar:` refs.
+
+    Both cost a vector lookup each, so they share one limit (ValueError, HTTP 400).
+    """
+    terms: dict[QueryKey, list[str]] = {"semantic": [], "similar": []}
     for filter_ in op:
-        if filter_.key != "semantic":
+        if (values := terms.get(filter_.key)) is None:
             continue
-        phrase = filter_.value.strip()
-        if phrase and phrase not in phrases:
-            phrases.append(phrase)
-    if len(phrases) > MAX_SEMANTIC_PHRASES:
-        raise ValueError(f"At most {MAX_SEMANTIC_PHRASES} semantic: terms per query")
-    return phrases
+        value = filter_.value.strip()
+        if value and value not in values:
+            values.append(value)
+    if sum(len(values) for values in terms.values()) > MAX_VECTOR_TERMS:
+        raise ValueError(
+            f"At most {MAX_VECTOR_TERMS} semantic:/similar: terms per query"
+        )
+    return terms["semantic"], terms["similar"]
 
 
 def _resolve_key(key: str, value: str) -> QueryKey | None:

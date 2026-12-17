@@ -567,6 +567,18 @@ class CourseEmbedding(BaseModel, table=True):
     """Hash of the embedded text, to skip re-embedding unchanged courses."""
     vector: bytes
     """Little-endian float32 vector, as produced by `sqlite_vec.serialize_float32`."""
+    title_only: bool = False
+    """The unit has no description, so the vector comes from the title alone."""
+
+
+class SimilarCourse(BaseModel, table=True):
+    """Precomputed unit-page neighbours of a recent course, rebuilt by the scraper."""
+
+    number: str = Field(primary_key=True)
+    similar_number: str = Field(primary_key=True)
+    rank: int
+    """1 is the closest."""
+    distance: float
 
 
 class LatestSemkez(BaseModel, table=True):

@@ -37,6 +37,20 @@ class EmbeddingError(Exception):
     pass
 
 
+def has_description(unit: LearningUnit) -> bool:
+    """Whether the unit has any of the description fields `document_text` embeds."""
+    return any(
+        (
+            unit.abstract,
+            unit.abstract_english,
+            unit.objective,
+            unit.objective_english,
+            unit.content,
+            unit.content_english,
+        )
+    )
+
+
 def document_text(unit: LearningUnit) -> str:
     parts = [
         unit.abstract_english or unit.abstract,

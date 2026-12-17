@@ -207,7 +207,7 @@ async def search_units(
     order_by: Annotated[
         OrderBy,
         Field(
-            description="Sort field. `relevance` (default) sorts by semantic closeness when the query has a `semantic:` term, else by title."
+            description="Sort field. `relevance` (default) sorts by semantic closeness when the query has a `semantic:` or `similar:` term, else by title."
         ),
     ] = "relevance",
     order: Annotated[
@@ -215,9 +215,10 @@ async def search_units(
     ] = "desc",
 ) -> dict[str, JsonValue]:
     """Search ETH Zurich courses by title, number, lecturer, programme, department, credits, semester or rating.
-    Plain words match titles; use `semantic:"phrase"` (alias `sim:`, up to 3 per query) to match by
-    meaning in English or German. `order_by="relevance"` (default) sorts closest first when the query
-    has a semantic term, else by title.
+    Plain words match titles; use `semantic:"phrase"` to match by meaning in English or German, and
+    `similar:<unit id or course number>` (alias `sim:`) for courses similar in content to that one
+    (up to 3 of these terms per query). `order_by="relevance"` (default) sorts closest first when the
+    query has a semantic or similar term, else by title.
 
     Returns one compact record per course number: latest title(s), credits, levels, departments,
     language, CourseReview rating, and a `semesters` map of semkez -> learning unit id (pass those
@@ -469,6 +470,6 @@ def search_syntax() -> str:
         return _SYNTAX_GUIDE.read_text(encoding="utf-8")
     except OSError:
         return (
-            "Search syntax guide unavailable. Plain text matches course titles (`sim:phrase` matches by meaning); use key:value "
+            "Search syntax guide unavailable. Plain text matches course titles (`semantic:phrase` matches by meaning, `similar:<unit id>` finds similar courses); use key:value "
             'filters such as y:2026, s:fs, o:"program name", lecturer:"surname", c>=10.'
         )

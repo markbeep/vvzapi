@@ -236,11 +236,21 @@
                         </tr>
                         <tr>
                             <td class="px-4 py-3 font-mono font-bold">semantic</td>
-                            <td class="px-4 py-3 font-mono text-gray-500">sim</td>
+                            <td class="px-4 py-3 font-mono text-gray-500"></td>
                             <td class="px-4 py-3">
                                 Matches courses by meaning, using their title and description, in
                                 English or German (e.g. <code>semantic:"climate policy"</code>). Up to 3
-                                per query. Results are sorted by relevance by default.
+                                <code>semantic</code>/<code>similar</code> terms per query. Results are sorted by relevance by default.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-3 font-mono font-bold">similar</td>
+                            <td class="px-4 py-3 font-mono text-gray-500">sim</td>
+                            <td class="px-4 py-3">
+                                Matches courses similar in content to the given learning unit id or course number
+                                (e.g. <code>similar:263-4640-00L</code>). The given course itself is left out;
+                                <code>-similar:</code> hides similar courses instead. Courses without a description
+                                can't be compared. Results are sorted by relevance by default.
                             </td>
                         </tr>
                         <tr>
@@ -377,12 +387,21 @@
                 </div>
             </a>
 
-            <a href="/?q=sim%3A%22robots+that+learn+from+demonstration%22+y%3D2026"
+            <a href="/?q=semantic%3A%22robots+that+learn+from+demonstration%22+y%3D2026"
                class="block group">
                 <div class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow">
                     <div class="card-body p-4">
-                        <code class="text-accent font-bold block mb-1">sim:"robots that learn from demonstration" y=2026</code>
+                        <code class="text-accent font-bold block mb-1">semantic:"robots that learn from demonstration" y=2026</code>
                         <span class="text-sm text-base-content/80">Find 2026 courses whose content is about robots learning from demonstration.</span>
+                    </div>
+                </div>
+            </a>
+
+            <a href="/?q=similar%3A263-4640-00L+y%3D2026" class="block group">
+                <div class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="card-body p-4">
+                        <code class="text-accent font-bold block mb-1">similar:263-4640-00L y=2026</code>
+                        <span class="text-sm text-base-content/80">Find 2026 courses similar in content to Network Security.</span>
                     </div>
                 </div>
             </a>
