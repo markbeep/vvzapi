@@ -7,13 +7,14 @@ from fastapi import Request
 
 from api.catalog.models import Department, Level
 from api.catalog.section_filters import SectionFilterData, get_section_filter_data
-from api.search.query import OrderKey, offered_in_query
+from api.search.query import OrderKey, is_disjunction, offered_in_query
 from api.search.schemas import SearchResponse
 
 type SortKey = Literal[
     "relevance", "title", "number", "credits", "latest", "coursereview"
 ]
 type SortDirection = Literal["asc", "desc"]
+type ResultView = Literal["table", "cards"]
 
 SORT_ORDER: dict[SortKey, SortDirection] = {
     "relevance": "asc",
@@ -38,6 +39,17 @@ SORT_KEYS: tuple[SortKey, ...] = (
     "latest",
     "coursereview",
 )
+# old `order_by` values of the classic page; keys without an equivalent fall back to relevance
+# TODO: deprecated, remove with the `order_by` parameter once classic links are dropped
+LEGACY_SORT: dict[str, SortKey] = {
+    "year": "latest",
+    "title": "title",
+    "title_english": "title",
+    "number": "number",
+    "credits": "credits",
+    "coursereview": "coursereview",
+}
+LIMITS = (20, 40, 60, 80, 100)
 FILTER_KEYS = {
     "program",
     "section",
@@ -83,6 +95,8 @@ class SortLink(TypedDict):
 
 class NewSearchContext(TypedDict):
     q: str
+    view: ResultView
+    view_links: dict[ResultView, str]
     results: SearchResponse | None
     error: str | None
     page: int
@@ -138,6 +152,19 @@ def _or_terms(key: str, values: tuple[str, ...], *, quote: bool = False) -> str:
     return rendered[0] if len(rendered) == 1 else "(" + " OR ".join(rendered) + ")"
 
 
+def resolve_sort(sort: str | None, order_by: str | None) -> SortKey:
+    if sort in SORT_ORDER:
+        return sort
+    # TODO: deprecated, drop the `order_by` fallback together with LEGACY_SORT
+    return LEGACY_SORT.get(order_by or "", "relevance")
+
+
+def snap_limit(limit: int) -> int:
+    """Round any page size up to the nearest of LIMITS (old links used e.g. 10)."""
+    # TODO: deprecated, sizes below 20 only come from classic links; require ge=20 again
+    return next((option for option in LIMITS if limit <= option), LIMITS[-1])
+
+
 def compose_query(state: NewSearchState) -> str:
     parts: list[str] = []
     if state.q:
@@ -160,6 +187,9 @@ def compose_query(state: NewSearchState) -> str:
         parts.append(f"credits>={state.min_credits}")
     if state.min_rating is not None:
         parts.append(f"coursereview>={state.min_rating}")
+    if len(parts) > 1 and is_disjunction(state.q):
+        # OR binds looser than the implicit AND, so filters must not join the last operand
+        parts[0] = f"({state.q})"
     return " ".join(parts)
 
 
@@ -174,8 +204,9 @@ async def build_new_search_state(
     depts: Sequence[str],
     min_credits: int,
     min_rating: float,
-    sort: SortKey = "relevance",
-    order: SortDirection | None,
+    sort: str | None = None,
+    order_by: str | None = None,
+    order: str | None,
     limit: int,
     page: int,
 ) -> NewSearchState:
@@ -199,7 +230,7 @@ async def build_new_search_state(
     dept_order = {str(dept.value) for dept in Department}
     dept_values = tuple(dept for dept in depts if dept in dept_order)
 
-    sort_value: SortKey = sort if sort in SORT_ORDER else "relevance"
+    sort_value = resolve_sort(sort, order_by)
     order_value: SortDirection = (
         "asc"
         if order == "asc"
@@ -207,7 +238,7 @@ async def build_new_search_state(
         if order == "desc"
         else SORT_ORDER[sort_value]
     )
-    limit_value = limit if limit in {20, 40, 60, 80, 100} else 20
+    limit_value = snap_limit(limit)
     page_value = max(1, page)
 
     return NewSearchState(
@@ -241,10 +272,10 @@ def _url_with(
             continue
         items.append((key, value))
     items.extend(updates.items())
-    return "/new?" + urlencode(items)
+    return "/?" + urlencode(items)
 
 
-def _url_without(
+def url_without(
     request: Request,
     *,
     keys: set[str] | None = None,
@@ -267,7 +298,7 @@ def _url_without(
         items.append((key, value))
     if page is not None:
         items.append(("page", str(page)))
-    return "/new?" + urlencode(items)
+    return "/?" + urlencode(items)
 
 
 def _direction_label(sort: SortKey, order: SortDirection) -> str:
@@ -290,6 +321,7 @@ def build_new_search_context(
     *,
     results: SearchResponse | None,
     error: str | None,
+    view: ResultView = "table",
 ) -> NewSearchContext:
     section_data = state.section_data
     active_count = (
@@ -307,28 +339,28 @@ def build_new_search_context(
         chips.append(
             {
                 "label": f"Offered in: {section_data.active_label}",
-                "href": _url_without(request, keys={"program", "section"}),
+                "href": url_without(request, keys={"program", "section"}),
             }
         )
     if state.newest and section_data.latest_semester:
         chips.append(
             {
                 "label": f"Newest offering ({_fmt_sem(section_data.latest_semester)})",
-                "href": _url_without(request, keys={"newest"}),
+                "href": url_without(request, keys={"newest"}),
             }
         )
     for semester in state.semesters:
         chips.append(
             {
                 "label": "Autumn" if semester == "W" else "Spring",
-                "href": _url_without(request, values={("semester", semester)}),
+                "href": url_without(request, values={("semester", semester)}),
             }
         )
     for level in state.levels:
         chips.append(
             {
                 "label": level,
-                "href": _url_without(request, values={("level", level)}),
+                "href": url_without(request, values={("level", level)}),
             }
         )
     for dept in state.depts:
@@ -336,21 +368,21 @@ def build_new_search_context(
         chips.append(
             {
                 "label": f"{department.short()} · {department}",
-                "href": _url_without(request, values={("dept", dept)}),
+                "href": url_without(request, values={("dept", dept)}),
             }
         )
     if state.min_credits is not None:
         chips.append(
             {
                 "label": f"{state.min_credits}+ ECTS",
-                "href": _url_without(request, keys={"min_credits"}),
+                "href": url_without(request, keys={"min_credits"}),
             }
         )
     if state.min_rating is not None:
         chips.append(
             {
                 "label": f"CR {state.min_rating:.1f}+",
-                "href": _url_without(request, keys={"min_rating"}),
+                "href": url_without(request, keys={"min_rating"}),
             }
         )
 
@@ -377,6 +409,11 @@ def build_new_search_context(
     start = (state.page - 1) * state.limit
     return {
         "q": state.q,
+        "view": view,
+        "view_links": {
+            "table": url_without(request, keys={"view"}),
+            "cards": _url_with(request, updates={"view": "cards"}),
+        },
         "results": results,
         "error": error,
         "page": state.page,
@@ -404,7 +441,7 @@ def build_new_search_context(
             request,
             updates={"sort": state.sort, "order": toggle_order},
         ),
-        "limits": (20, 40, 60, 80, 100),
+        "limits": LIMITS,
         "sort_options": (
             ("relevance", "Relevance"),
             ("title", "Alphabetical"),
@@ -420,11 +457,11 @@ def build_new_search_context(
         "semesters": (("W", "Autumn"), ("S", "Spring")),
         "chips": chips,
         "active_count": active_count,
-        "clear_url": _url_without(request, keep_filters=False),
+        "clear_url": url_without(request, keep_filters=False),
         "prev_url": (
-            _url_without(request, page=state.page - 1) if state.page > 1 else None
+            url_without(request, page=state.page - 1) if state.page > 1 else None
         ),
         "next_url": (
-            _url_without(request, page=state.page + 1) if state.page < pages else None
+            url_without(request, page=state.page + 1) if state.page < pages else None
         ),
     }

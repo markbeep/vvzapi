@@ -1,4 +1,4 @@
-/* /new search preview — content scoped to the existing page theme. */
+/* Search page (/) — content scoped to the existing page theme. */
 .new-search {
   --ns-base-100: oklch(97% 0.014 254.6);
   --ns-base-200: oklch(93% 0.032 255.6);
@@ -30,15 +30,6 @@
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
 }
-
-.ns-preview {
-  margin-bottom: 14px; padding: 9px 11px;
-  border: 1px solid var(--ns-line-strong);
-  background: var(--ns-base-100);
-  color: var(--ns-ink-soft); font-size: 12px; line-height: 1.5;
-}
-.ns-preview strong { color: var(--ns-ink); font-weight: 650; }
-.ns-preview a { font-weight: 600; }
 
 .ns-form { margin: 0; }
 .ns-toolbar {
@@ -321,4 +312,23 @@
 }
 @media (max-width: 560px) {
   .ns-course-line { flex-wrap: wrap; }
+}
+
+.ns-view { display: inline-flex; border: 1px solid var(--ns-line-strong); }
+.ns-view a {
+  display: inline-flex; align-items: center; height: 26px; padding: 0 9px;
+  background: var(--ns-base-100); color: var(--ns-ink); font-size: 12px;
+}
+.ns-view a + a { border-left: 1px solid var(--ns-line-strong); }
+.ns-view a:hover { background: var(--ns-surface-2); text-decoration: none; }
+.ns-view a[aria-current] { background: var(--ns-ink); color: var(--ns-base-100); }
+
+/* the error sits above the filters as a banner, not as the page body */
+.ns-error { margin: 0 0 14px; padding: 14px 16px; text-align: left; }
+.ns-error p { margin: 0 0 6px; max-width: none; }
+.ns-error p:last-child { margin-bottom: 0; }
+
+.ns-semesters {
+  display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 4px 0 0;
+  color: var(--ns-muted); font-family: var(--ns-mono); font-size: 11px;
 }
