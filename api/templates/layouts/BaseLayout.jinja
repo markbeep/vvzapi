@@ -4,6 +4,7 @@
     keywords: str = "vvz, vorlesungsverzeichnis, eth, course, github, eth, vorlesungszeiten",
     og_description: str | None  = None,
     links: dict[str, str] = {}, # href:rel mapping
+    robots: str | None = None,
 #}
 {#js layouts/preload.js, layouts/fixi.js, layouts/ext-fixi.js #}
 
@@ -19,6 +20,7 @@
         <meta property="og:description" content="{{ og_description }}" />
         <meta property="og:title" content="{{ title }}" />
         <meta name="keywords" content="{{ keywords }}" />
+        {% if robots %}<meta name="robots" content="{{ robots }}" />{% endif %}
 
         <meta name="author" content="VVZ API" />
         <meta property="og:type" content="website" />

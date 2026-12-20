@@ -6,12 +6,13 @@
     og_description: str | None = None,
     links: dict[str, str] = {}, # href:rel mapping
     action: str = "/",
+    robots: str | None = None,
 #}
 
 {% set og_description = og_description or description %}
 
 {# djlint:off #}
-<BaseLayout title={{ title|e }} description={{ description|e }} og_description={{ og_description|e }} keywords={{ keywords|e }} links={{ links }}>
+<BaseLayout title={{ title|e }} description={{ description|e }} og_description={{ og_description|e }} keywords={{ keywords|e }} links={{ links }} robots={{ robots }}>
 {# djlint:on #}
 
 <body class="bg-base-200 min-h-screen flex flex-col min-w-[20rem]">

@@ -12,7 +12,9 @@
     <div class="flex flex-wrap items-center gap-2">
         <span class="font-bold">New results view</span>
         <span class="text-base-content/70">Compact table with plain-language filters.</span>
-        <a href="/new?q={{ query|urlquote }}" class="btn btn-sm btn-outline">Try the new view</a>
+        <a href="/new?q={{ query|urlquote }}"
+           rel="nofollow"
+           class="btn btn-sm btn-outline">Try the new view</a>
         <a href="https://github.com/markbeep/vvzapi/issues/82"
            target="_blank"
            rel="noopener"
@@ -143,6 +145,8 @@
 {% if (error or not results.total) and query|strip_section_filters != query %}
     <p class="text-xs text-center text-gray-500 mt-2">
         Section or department names need to match exactly.
-        <a class="link" href="/new?q={{ query|strip_section_filters|urlquote }}">Pick them from a list instead</a>.
+        <a class="link"
+           rel="nofollow"
+           href="/new?q={{ query|strip_section_filters|urlquote }}">Pick them from a list instead</a>.
     </p>
 {% endif %}

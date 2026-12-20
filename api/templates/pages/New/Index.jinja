@@ -37,7 +37,7 @@
 #}
 
 {# djlint:off #}
-<SearchLayout query={{ q }} title={{ (q + " - VVZ API") if q else "New search - VVZ API" }} description={{ ("New search results for " + q) if q else "Preview of the new VVZ API course search." }} action="/new" links={{ {"/static/new-search.css?v=" ~ version: "stylesheet"} }}>
+<SearchLayout query={{ q }} title={{ (q + " - VVZ API") if q else "New search - VVZ API" }} description={{ ("New search results for " + q) if q else "Preview of the new VVZ API course search." }} action="/new" robots="noindex" links={{ {"/static/new-search.css?v=" ~ version: "stylesheet"} }}>
 {# djlint:on #}
 
 <main class="grow p-4 sm:p-8">
