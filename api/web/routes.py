@@ -7,7 +7,15 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+)
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -478,6 +486,7 @@ async def flag_unit(
     background_task: BackgroundTasks,
     session: Annotated[AsyncSession, Depends(aget_session, scope="function")],
     meta_session: Annotated[AsyncSession, Depends(aget_meta_session, scope="function")],
+    reason: Annotated[str, Form()] = "",
 ):
     unit = await get_unit(unit_id, session)
     if not unit:
@@ -502,6 +511,7 @@ async def flag_unit(
         background_task.add_task(
             send_flagged_webhook,
             unit_id=unit_id,
+            reason=reason,
         )
 
     base_url = str(request.url_for("unit_detail", unit_id=unit_id))

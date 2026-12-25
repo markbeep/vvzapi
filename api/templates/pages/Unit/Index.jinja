@@ -167,7 +167,8 @@
                     </a>
                     <form method="post"
                           action="/unit/{{ unit.id }}/flag"
-                          onsubmit="return confirm('Flag this unit as having incorrect data? It will be prioritized for re-fetching.');">
+                          onsubmit="const text = prompt('What is incorrect about this unit? Optional, but it helps find the problem. The unit will be prioritized for re-fetching.'); if (text === null) return false; this.reason.value = text;">
+                        <input type="hidden" name="reason">
                         {% if flagged %}
                             <button type="submit"
                                     class="btn btn-sm btn-warning"
