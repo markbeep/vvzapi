@@ -243,7 +243,7 @@ class RecursiveSection(BaseModel):
     sub_sections: list[RecursiveSection] = []
 
 
-@router.get("/unit/{unit_id}", include_in_schema=False)
+@router.get("/unit/{unit_id:int}", include_in_schema=False)
 async def unit_detail(
     request: Request,
     unit_id: int,
@@ -255,8 +255,6 @@ async def unit_detail(
         span.set_attribute("unit_id", unit_id)
 
         unit = await get_unit(unit_id, session)
-        if not unit:  # TODO: redirect to 404 page once implemented
-            return HTMLResponse(status_code=404)
 
         span.set_attribute("unit_number", unit.number or "")
         span.set_attribute("unit_title", unit.title_english or "")
@@ -462,8 +460,6 @@ async def flag_unit(
     reason: Annotated[str, Form()] = "",
 ):
     unit = await get_unit(unit_id, session)
-    if not unit:
-        return HTMLResponse(status_code=404)
 
     results = (
         await meta_session.exec(
@@ -518,7 +514,7 @@ async def root_static(root: str):
         "robots.txt",
         "llms.txt",
     ]:
-        return HTMLResponse(status_code=404)
+        raise HTTPException(status_code=404)
 
     if root == "sitemap.xml":
         generate_sitemap(Settings().sitemap_expiry)
