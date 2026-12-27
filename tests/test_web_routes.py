@@ -1,9 +1,12 @@
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from api.catalog.models import LearningUnit
 from api.catalog.section_filters import SectionFilterData
+from api.core.db import aget_meta_session, aget_session
+from api.main import app
 from api.search.schemas import GroupedLearningUnits, SearchResponse
 from api.web import routes, search_context
 from api.web.routes import new_search_redirect, root
@@ -142,6 +145,44 @@ async def test_stale_classic_fixi_request_gets_escaped_redirect_fragment():
 async def test_landing_page_varies_on_fixi_header():
     response = await root(_request(""))
     assert response.headers["vary"] == "FX-Request"
+
+
+class _EmptySession:
+    async def get(self, *_: object) -> None:
+        return None
+
+
+@pytest.fixture
+def client():
+    app.dependency_overrides[aget_session] = _EmptySession
+    app.dependency_overrides[aget_meta_session] = _EmptySession
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize(
+    "path", ["/nope", "/nope/deeper", "/unit/abc", "/unit/999999999"]
+)
+def test_missing_page_shows_not_found_page(client: TestClient, path: str):
+    response = client.get(path)
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("text/html")
+    assert "Page not found" in response.text
+
+
+def test_flagging_missing_unit_shows_not_found_page(client: TestClient):
+    response = client.post("/unit/999999999/flag")
+    assert response.status_code == 404
+    assert "Page not found" in response.text
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/v1/nope", "/api/v1/units/999999999", "/static/nope.js"]
+)
+def test_missing_api_and_file_paths_keep_json(client: TestClient, path: str):
+    response = client.get(path)
+    assert response.status_code == 404
+    assert "detail" in response.json()
 
 
 @pytest.fixture

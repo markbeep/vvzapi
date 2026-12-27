@@ -5,6 +5,7 @@ from typing import cast, final
 
 import httpx
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from opentelemetry import trace
@@ -18,6 +19,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.analytics.events import (
@@ -37,6 +39,7 @@ from api.mcp import mcp_lifespan, mount_mcp
 from api.routers.v0_router import router as v0_router
 from api.routers.v1_router import router as v1_router
 from api.web.routes import router as web_router
+from api.web.templates import catalog_response
 
 # Configure OpenTelemetry tracing
 settings = Settings()
@@ -88,6 +91,14 @@ app.add_middleware(
 limiter = Limiter(key_func=get_remote_address)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # pyright: ignore[reportArgumentType]
+
+
+@app.exception_handler(404)
+async def not_found(request: Request, exc: StarletteHTTPException):
+    # API clients and file requests keep the plain 404; any other path is a page someone opened
+    if request.url.path.startswith(("/api/", "/mcp", "/static/", "/sitemap/")):
+        return await http_exception_handler(request, exc)
+    return catalog_response("NotFound", status_code=404)
 
 
 async def send_plausible_event(request: Request):
