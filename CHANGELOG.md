@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.5.0](https://github.com/markbeep/vvzapi/compare/v2.4.0...v2.5.0) (2026-12-27)
+
+
+### Features
+
+* **search:** ask what is incorrect when flagging a unit ([70285c0](https://github.com/markbeep/vvzapi/commit/70285c0e97975803741f02bc3b196c7807a0806a))
+* **search:** make the filter search page the default ([d1c721b](https://github.com/markbeep/vvzapi/commit/d1c721bb092ebfd95f85dacb3443045f593c43c7))
+* **search:** show a 404 page for missing pages ([e2236db](https://github.com/markbeep/vvzapi/commit/e2236db6f9de5ca31dfbd1a79d3aecc8f98f2f0d))
+
+
+### Bug Fixes
+
+* **search:** add noindex to /new page to prevent it from being indexed ([fa4a418](https://github.com/markbeep/vvzapi/commit/fa4a41838598d5191ffed9468acee43b847c92ef))
+
 ## [2.4.0](https://github.com/markbeep/vvzapi/compare/v2.3.0...v2.4.0) (2026-12-17)
 
 
