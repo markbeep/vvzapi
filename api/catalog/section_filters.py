@@ -1,4 +1,6 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
+from time import monotonic
 
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -49,18 +51,36 @@ class _Info:
     name: str
 
 
-async def get_section_filter_data(
-    programme_id: int | None = None,
-    section_id: int | None = None,
-) -> SectionFilterData:
+@dataclass(frozen=True)
+class _PathInfo:
+    names: tuple[str, ...]
+    root_id: int
+
+
+@dataclass(frozen=True)
+class _Tree:
+    latest: str
+    info: dict[int, _Info]
+    paths: dict[int, _PathInfo]
+
+
+# The scraper writes sections from another process, so a cached tree is at most this old.
+_TTL = 300.0  # seconds
+_cache: tuple[float, _Tree | None] | None = None
+
+
+async def _load_sections() -> tuple[str | None, Sequence[Section]]:
     async with AsyncSession(aengine) as session:
         latest = await session.scalar(select(func.max(Section.semkez)))
         if not latest:
-            return SectionFilterData(None, (), (), None, None)
-        section_rows = (
+            return None, ()
+        rows = (
             await session.exec(select(Section).where(col(Section.semkez) == latest))
         ).all()
+    return latest, rows
 
+
+def _build_tree(latest: str, section_rows: Sequence[Section]) -> _Tree:
     info = {
         row.id: _Info(
             id=row.id,
@@ -71,32 +91,39 @@ async def get_section_filter_data(
         for row in section_rows
     }
 
-    @dataclass(frozen=True)
-    class PathInfo:
-        names: tuple[str, ...]
-        root_id: int
-
-    paths: dict[int, PathInfo] = {}
-
-    def path_of(section: int) -> PathInfo | None:
-        cached = paths.get(section)
-        if cached:
-            return cached
+    paths: dict[int, _PathInfo] = {}
+    for section in info:
         names: list[str] = []
         current: int | None = section
         seen: set[int] = set()
-        root_id: int | None = None
+        root_id = section
         while current is not None and current in info and current not in seen:
             seen.add(current)
             node = info[current]
             names.append(node.name)
             root_id = current
             current = node.parent_id
-        if root_id is None:
-            return None
-        result = PathInfo(tuple(reversed(names)), root_id)
-        paths[section] = result
-        return result
+        paths[section] = _PathInfo(tuple(reversed(names)), root_id)
+    return _Tree(latest, info, paths)
+
+
+async def _get_tree() -> _Tree | None:
+    global _cache
+    if _cache is None or monotonic() - _cache[0] > _TTL:
+        latest, rows = await _load_sections()
+        _cache = (monotonic(), _build_tree(latest, rows) if latest else None)
+    return _cache[1]
+
+
+async def get_section_filter_data(
+    programme_id: int | None = None,
+    section_id: int | None = None,
+) -> SectionFilterData:
+    tree = await _get_tree()
+    if tree is None:
+        return SectionFilterData(None, (), (), None, None)
+    latest, info, paths = tree.latest, tree.info, tree.paths
+    path_of = paths.get
 
     roots: list[SectionOption] = []
     for node in info.values():

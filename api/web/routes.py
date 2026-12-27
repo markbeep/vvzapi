@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import html
 import os
 import re
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import (
     APIRouter,
@@ -53,13 +54,14 @@ from api.catalog.semkez import (
 from api.core.db import aget_meta_session, aget_session
 from api.core.env import Settings
 from api.routers.v1.units import get_unit
-from api.search.query import OrderKey, offered_in_query
+from api.search.query import offered_in_query
 from api.search.router import run_search
 from api.web.search_context import (
-    SortKey,
+    FILTER_KEYS,
     build_new_search_context,
     build_new_search_state,
     compose_query,
+    url_without,
 )
 from api.web.sitemap import generate_sitemap
 from api.web.templates import catalog_response
@@ -68,111 +70,21 @@ from api.webhook import send_flagged_webhook
 router = APIRouter()
 tracer = trace.get_tracer(__name__)
 
+# classic pages fetched "/" fragments with this header; keep caches from mixing the two
+# TODO: deprecated, remove together with the fx-request branch in root()
+VARY_FX = {"Vary": "FX-Request"}
+
+
+@router.get("/new", include_in_schema=False, deprecated=True)
+async def new_search_redirect(request: Request):
+    # bare /new showed the empty filter page, which is /?q= now (plain / is the landing page)
+    return RedirectResponse("/?" + (request.url.query or "q="), status_code=301)
+
 
 @router.get("/", include_in_schema=False)
 async def root(
     request: Request,
-    query: Annotated[str | None, Query(alias="q"), str] = None,
-    page: Annotated[int, Query(ge=1)] = 1,
-    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
-    order_by: OrderKey = "relevance",
-    order: str | None = None,
-):
-    if order is None:
-        order = "desc" if order_by in ("year", "coursereview") else "asc"
-
-    with tracer.start_as_current_span("root_search") as span:
-        span.set_attribute("query", query or "")
-        span.set_attribute("page", page)
-        span.set_attribute("limit", limit or "default")
-        span.set_attribute("order_by", order_by)
-        span.set_attribute("order", order)
-
-        if not query:
-            INDEX_VIEWS.labels(
-                client_type=classify_client(
-                    request.headers.get("user-agent"),
-                    "sec-fetch-mode" in request.headers,
-                ),
-            ).inc()
-            if query == "":
-                return RedirectResponse(
-                    url="/",
-                    status_code=303,
-                )
-            return catalog_response(
-                "Index.Empty",
-                headers={"Vary": "FX-Request"},
-            )
-
-        if limit is None:
-            limit = 20
-
-        # swap out results with fixijs if available, else handle request as normal
-        layout_name = "Index.WithLayout"
-        if request.headers.get("fx-request") == "true":
-            layout_name = "Index.Results"
-
-        try:
-            results = await run_search(
-                query,
-                offset=(page - 1) * limit,
-                limit=limit,
-                order_by=order_by,
-                order=order,
-                source="web",
-                view="big",  # keep the existing analytics series for the single web layout
-                page=page,
-                request=request,
-            )
-        except HTTPException as exc:
-            if exc.status_code != 400:
-                raise
-            return catalog_response(
-                layout_name,
-                status_code=400,
-                query=query,
-                page=page,
-                limit=limit,
-                order_by=order_by,
-                order=order,
-                results=None,
-                error=str(exc.detail),
-                headers={"Vary": "FX-Request"},
-            )
-
-        span.set_attribute("result_count", results.total)
-        span.set_attribute("exec_time_ms", results.exec_time_ms)
-
-        if results.total == 1:
-            values = list(results.results.values())
-            if len(values) == 1:
-                first = values[0].latest_unit()
-                if first:
-                    return RedirectResponse(
-                        f"/unit/{first.id}#q={quote(query, safe="!~*'()")}",
-                        status_code=303,
-                        headers={"Vary": "FX-Request"},
-                    )
-
-        return catalog_response(
-            layout_name,
-            query=query,
-            page=page,
-            limit=limit,
-            order_by=order_by,
-            order=order,
-            results=results,
-            headers={
-                "Vary": "FX-Request",
-            },
-        )
-
-
-@router.get("/new", include_in_schema=False)
-async def new_search(
-    request: Request,
-    q: Annotated[str, Query(description="Raw search query.")] = "",
+    q: Annotated[str | None, Query(description="Raw search query.")] = None,
     program: Annotated[
         int,
         Query(ge=0, description="Root programme section id; 0 means any."),
@@ -205,19 +117,49 @@ async def new_search(
         float,
         Query(ge=0, le=5, description="Minimum CourseReview average; 0 means any."),
     ] = 0,
-    sort: Annotated[SortKey, Query(description="Sort key.")] = "relevance",
+    sort: Annotated[str | None, Query(description="Sort key.")] = None,
+    order_by: Annotated[
+        str | None,
+        Query(
+            description="Legacy sort key of the classic page; used if sort is unset."
+        ),
+    ] = None,
     order: Annotated[
-        Literal["asc", "desc"] | None,
+        str | None,
         Query(description="Sort direction; defaults per sort key."),
     ] = None,
     limit: Annotated[
         int,
-        Query(ge=20, le=100, description="Results per page (20, 40, 60, 80 or 100)."),
+        Query(ge=1, le=100, description="Results per page, snapped to 20-100."),
     ] = 20,
     page: Annotated[int, Query(ge=1, description="Page number.")] = 1,
+    view: Annotated[
+        Literal["table", "cards"],
+        Query(description="Results layout."),
+    ] = "table",
 ):
+    if request.headers.get("fx-request") == "true":
+        # only a browser-cached classic page sends this; send it to the full page instead
+        # TODO: deprecated, remove once browser-cached classic pages have expired
+        url = html.escape("/?" + urlencode(request.query_params.multi_items()))
+        return HTMLResponse(
+            f'<meta http-equiv="refresh" content="0;url={url}">'
+            + f'<a href="{url}">This page was updated — continue</a>',
+            headers={"Cache-Control": "no-store", "Clear-Site-Data": '"cache"'}
+            | VARY_FX,
+        )
+
+    if q is None and not FILTER_KEYS & request.query_params.keys():
+        INDEX_VIEWS.labels(
+            client_type=classify_client(
+                request.headers.get("user-agent"),
+                "sec-fetch-mode" in request.headers,
+            ),
+        ).inc()
+        return catalog_response("Index.Empty", headers=VARY_FX)
+
     state = await build_new_search_state(
-        q=q,
+        q=q or "",
         program=program,
         section=section,
         newest=newest,
@@ -227,6 +169,7 @@ async def new_search(
         min_credits=min_credits,
         min_rating=min_rating,
         sort=sort,
+        order_by=order_by,
         order=order,
         limit=limit,
         page=page,
@@ -243,7 +186,7 @@ async def new_search(
                 order_by=state.order_by,
                 order=state.order,
                 source="web",
-                view="new",
+                view="new" if view == "table" else "big",
                 page=state.page,
                 request=request,
             )
@@ -256,11 +199,41 @@ async def new_search(
         request,
         results=results,
         error=error,
+        view=view,
     )
+
+    # old links (e.g. limit=10, snapped to 20) can point past the last page
+    if results is not None and state.page > context["pages"]:
+        return RedirectResponse(
+            url_without(request, page=context["pages"]),
+            status_code=303,
+            headers=VARY_FX,
+        )
+
+    # jump to the course on a direct hit, but not while the user is narrowing with filters
+    if (
+        results
+        and results.total == 1
+        and not context["active_count"]
+        and state.page == 1
+    ):
+        values = list(results.results.values())
+        first = values[0].latest_unit() if len(values) == 1 else None
+        if first:
+            return RedirectResponse(
+                f"/unit/{first.id}#q={quote(state.q, safe="!~*'()")}",
+                status_code=303,
+                headers=VARY_FX,
+            )
+
+    # sort, filter and page links multiply into endless URL variants for crawlers
+    noindex = not query or bool(request.query_params.keys() - {"q"})
     return catalog_response(
         "New.Index",
+        status_code=400 if error else 200,
+        headers=VARY_FX,
         **context,
-        headers={"X-Robots-Tag": "noindex"},
+        robots="noindex" if noindex else None,
     )
 
 

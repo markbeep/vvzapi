@@ -19,6 +19,16 @@
             {% if unit.abstract_english or unit.abstract %}
                 <p class="ns-abstract">{{ unit.abstract_english if unit.abstract_english else unit.abstract }}</p>
             {% endif %}
+            {% if grouped.semkezs|length > 1 %}
+                <p class="ns-semesters">
+                    <span>Earlier:</span>
+                    {% for semkez in grouped.semkezs|reverse %}
+                        {% if semkez != unit.semkez %}
+                            <a href="/unit/{{ grouped.with_semkez(semkez).id }}#q={{ query|urlquote }}">{{ semkez[:4] }} {{ semkez[4:] }}</a>
+                        {% endif %}
+                    {% endfor %}
+                </p>
+            {% endif %}
             <div class="ns-row-meta">
                 {% if unit.credits %}
                     <span class="ns-meta-strong">{{ unit.credits|trim_float }} ECTS</span>

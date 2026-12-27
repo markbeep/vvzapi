@@ -25,7 +25,6 @@ tracer = trace.get_tracer(__name__)
 
 ParsedType = Sequence["ParsedType | str"]
 
-# TODO: add more keys
 QueryKey = TLiteral[
     "title",
     "title_german",
@@ -378,7 +377,7 @@ def _build_ops(parsed: ParsedType, merge: bool = True) -> AND | OR:
         return OR(ops=ops) if ored else AND(ops=ops)
 
 
-def _parse_query(query: str) -> ParsedType:
+def _parse_query(query: str, parse_all: bool = False) -> ParsedType:
     with tracer.start_as_current_span("parse_query") as span:
         span.set_attribute("query", query)
         key = Word(alphas, alphas + "_")
@@ -418,8 +417,17 @@ def _parse_query(query: str) -> ParsedType:
             ],
         )
         return (
-            parser.parseString(query).asList()  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+            parser.parseString(query, parse_all=parse_all).asList()  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
         )
+
+
+def is_disjunction(query: str) -> bool:
+    """Whether all of `query` parses to a top-level OR, so terms ANDed after it need parentheses."""
+    try:
+        ops = _build_ops(_parse_query(query, parse_all=True)).ops
+    except ParseException:
+        return False
+    return len(ops) == 1 and isinstance(ops[0], OR)
 
 
 def build_search_operators(query: str) -> AND | OR:

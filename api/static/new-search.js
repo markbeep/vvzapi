@@ -34,17 +34,6 @@
     toggle.focus();
   });
 
-  // The programme select determines which subsections the server renders.
-  program?.addEventListener("change", () => {
-    if (section) section.value = "0";
-    if (!panel.hidden) {
-      try {
-        sessionStorage.setItem("ns-reopen-filters", "1");
-      } catch {}
-    }
-    form.requestSubmit();
-  });
-
   const orderDefaults = {
     title: "asc",
     number: "asc",
@@ -52,16 +41,20 @@
     latest: "desc",
     coursereview: "desc",
   };
-  sort?.addEventListener("change", () => {
-    if (order) order.value = orderDefaults[sort.value] ?? "asc";
+  // Every filter applies on change. The top search box belongs to the form but sits
+  // outside it, so its change events never reach this listener: it submits on Enter.
+  form.addEventListener("change", (event) => {
+    // The programme select determines which subsections the server renders.
+    if (event.target === program && section) section.value = "0";
+    if (event.target === sort && order) {
+      order.value = orderDefaults[sort.value] ?? "asc";
+    }
+    if (!panel.hidden) {
+      try {
+        sessionStorage.setItem("ns-reopen-filters", "1");
+      } catch {}
+    }
     form.requestSubmit();
-  });
-
-  document.querySelectorAll("[data-autosubmit]").forEach((select) => {
-    if (select === program || select === sort) return;
-    select.addEventListener("change", () => {
-      form.requestSubmit();
-    });
   });
 
   try {

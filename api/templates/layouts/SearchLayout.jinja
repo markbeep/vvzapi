@@ -5,8 +5,8 @@
     keywords: str = "VVZ, ETH, ETHZ, API, course, lecture, schedule, catalogue",
     og_description: str | None = None,
     links: dict[str, str] = {}, # href:rel mapping
-    action: str = "/",
     robots: str | None = None,
+    form: str | None = None, # id of a form on the page the search box submits with
 #}
 
 {% set og_description = og_description or description %}
@@ -44,13 +44,14 @@
             <a href="/" class="btn btn-ghost text-xl p-1">VVZ API</a>
         </div>
         <form id="search-form"
-              action="{{ action }}"
+              action="/"
               method="get"
               class="flex-1 join"
               aria-label="Search form">
             <input id="search-top"
                    type="search"
                    name="q"
+                   {% if form %}form="{{ form }}"{% endif %}
                    value="{{ query|e }}"
                    placeholder="Search..."
                    class="input input-bordered w-full join-item"
@@ -61,6 +62,11 @@
         </div>
     </div>
 
+    <script>
+        // a classic page's history entries (pushState) open here without a load; load them
+        // TODO: deprecated, remove once tabs with classic-page history are gone
+        addEventListener("popstate", (e) => e.state?.fixi && location.reload());
+    </script>
     <script>
         // restore the last search query from the URL fragment (#q=...)
         document.addEventListener("DOMContentLoaded", () => {
