@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/markbeep/vvzapi/compare/v2.5.0...v2.5.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **scraper:** remove relations a unit page no longer lists ([211d0a7](https://github.com/markbeep/vvzapi/commit/211d0a771ca230977f61a60f6d869ea6e8bd36e5))
+
 ## [2.5.0](https://github.com/markbeep/vvzapi/compare/v2.4.0...v2.5.0) (2026-12-27)
 
 
