@@ -7,7 +7,7 @@ from typing import cast
 from pydantic import BaseModel
 from scrapy import Spider
 from scrapy.utils.log import SpiderLoggerAdapter
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from api.catalog.models import (
     Course,
@@ -28,7 +28,11 @@ from api.catalog.models import (
 )
 from api.core import db
 from scraper.spiders.units import UnitsSpider
-from scraper.types.mappings import UnitDepartmentMapping, UnitLevelMapping
+from scraper.types.mappings import (
+    UnitDepartmentMapping,
+    UnitLevelMapping,
+    UnitRelations,
+)
 from scraper.util.scrapercache import CACHE_PATH
 
 DEP_LINK = CACHE_PATH / "unit_dep_link.jsonl"
@@ -89,6 +93,9 @@ class DatabasePipeline:
                         self.session.add(unit)
                 else:
                     append(LEVEL_LINK, item)
+                return item
+            elif isinstance(item, UnitRelations):
+                self.remove_stale(item)
                 return item
 
             # Then we process models that get added to the database
@@ -196,6 +203,80 @@ class DatabasePipeline:
                     "item": item,
                     "error": str(e),
                     "traceback": traceback.format_exc(),
+                },
+            )
+
+    def remove_stale(self, item: UnitRelations):
+        """
+        Deletes what a unit page no longer lists. Everything else in this
+        pipeline only adds or updates rows.
+        """
+        session = self.session
+        courses = session.exec(
+            select(Course).where(
+                Course.unit_id == item.unit_id,
+                col(Course.number).not_in(list(item.course_lecturers)),
+            )
+        ).all()
+        stale: list[object] = [
+            *courses,
+            *session.exec(
+                select(UnitLecturerLink).where(
+                    UnitLecturerLink.unit_id == item.unit_id,
+                    col(UnitLecturerLink.lecturer_id).not_in(item.lecturer_ids),
+                )
+            ),
+            *session.exec(
+                select(UnitExaminerLink).where(
+                    UnitExaminerLink.unit_id == item.unit_id,
+                    col(UnitExaminerLink.lecturer_id).not_in(item.examiner_ids),
+                )
+            ),
+            *session.exec(
+                select(UnitSectionLink).where(
+                    UnitSectionLink.unit_id == item.unit_id,
+                    col(UnitSectionLink.section_id).not_in(item.section_ids),
+                )
+            ),
+        ]
+        for number, lecturer_ids in item.course_lecturers.items():
+            stale += session.exec(
+                select(CourseLecturerLink).where(
+                    CourseLecturerLink.course_number == number,
+                    CourseLecturerLink.course_semkez == item.semkez,
+                    col(CourseLecturerLink.lecturer_id).not_in(lecturer_ids),
+                )
+            )
+        for row in stale:
+            session.delete(row)
+        session.flush()
+
+        # Course lecturers are not tied to a unit and the same course can be part of
+        # several units, so they only go once no unit has the course anymore.
+        for course in courses:
+            still_used = session.exec(
+                select(Course).where(
+                    Course.number == course.number, Course.semkez == course.semkez
+                )
+            ).first()
+            if not still_used:
+                links = session.exec(
+                    select(CourseLecturerLink).where(
+                        CourseLecturerLink.course_number == course.number,
+                        CourseLecturerLink.course_semkez == course.semkez,
+                    )
+                ).all()
+                stale += links
+                for link in links:
+                    session.delete(link)
+        session.commit()
+
+        if stale:
+            self.logger.info(
+                "Removed rows a unit page no longer lists",
+                extra={
+                    "unit_id": item.unit_id,
+                    "removed": [repr(row) for row in stale],
                 },
             )
 

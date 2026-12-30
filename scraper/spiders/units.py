@@ -40,7 +40,11 @@ from api.catalog.types import (
     WeekdayEnum,
 )
 from scraper.env import Settings
-from scraper.types.mappings import UnitDepartmentMapping, UnitLevelMapping
+from scraper.types.mappings import (
+    UnitDepartmentMapping,
+    UnitLevelMapping,
+    UnitRelations,
+)
 from scraper.util.caching.rescrape import RESCRAPE_SEMKEZS
 from scraper.util.logging import KeywordLoggerSpider
 from scraper.util.regex_rules import (
@@ -384,6 +388,7 @@ class UnitsSpider(KeywordLoggerSpider):
         | Course
         | CourseLecturerLink
         | UnitSectionLink
+        | UnitRelations
     ]:
         """
         Extracts information from a unit page that is not available on the main catalogue page.
@@ -570,15 +575,35 @@ class UnitsSpider(KeywordLoggerSpider):
             )
 
             # Get courses after the learning unit, to ensure the foreign key exists already
+            course_lecturers: dict[str, set[int]] = {}
             for k, cols in table.rows:
                 course_number = re.match(RE_NUMBER, k)
                 if course_number:
-                    yield from self.extract_course_info(
+                    for item in self.extract_course_info(
                         parent_unit=unit_id,
                         semkez=semkez,
                         cols=cols,
                         url=response.url,
-                    )
+                    ):
+                        if isinstance(item, Course):
+                            course_lecturers.setdefault(item.number, set())
+                        else:
+                            course_lecturers.setdefault(item.course_number, set()).add(
+                                item.lecturer_id
+                            )
+                        yield item
+
+            # Last, so a page that fails to parse deletes nothing. Every real unit page
+            # has an "Offered in" row; without one the page is too broken to trust.
+            if offered_in:
+                yield UnitRelations(
+                    unit_id=unit_id,
+                    semkez=semkez,
+                    lecturer_ids=set(lecturers),
+                    examiner_ids=set(examiners),
+                    section_ids={link.section_id for link in offered_in},
+                    course_lecturers=course_lecturers,
+                )
         except Exception as e:  # noqa: BLE001 - log and keep the crawl running
             self.logger.error(
                 "Error parsing learning unit",
